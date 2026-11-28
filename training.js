@@ -68,6 +68,24 @@ const Training = (() => {
       goal: "Speel tien legs tegen een gesimuleerde tegenstander. Je krijgt één, twee of drie darts op de getoonde double. Raak je die, dan win je de leg meteen. Zijn je darts op, dan wint je tegenstander.",
       meta: "10 legs",
     },
+    groepering: {
+      title: "Groepering op 20", category: "Training",
+      description: "Leer je eerste rake dart te volgen met de volgende twee.",
+      goal: "Gooi tien beurten op dezelfde 20. Mik op het grote singlevak op Start, het singlevak of de triple op Groei, en uitsluitend op T20 op Uitdaging. Een groep telt als alle drie de darts in hetzelfde toegestane segment landen. Kies op Groei vóór elke beurt tussen het grote singlevak en T20. Registreer een kleine S20 als misser voor de groepering via de aparte knop.",
+      meta: "10 beurten",
+    },
+    blokkade: {
+      title: "Blokkade", category: "Training",
+      description: "Oefen je wissel als de 20 na dart één geblokkeerd is.",
+      goal: "Gooi je eerste dart van elke beurt op 20. De app geeft daarna aan of je op 20 blijft of naar 19 of 18 wisselt. Je wisselt ook als je eerste dart mis was. Vergelijk de werkelijke punten van dart twee en drie met en zonder wissel.",
+      meta: "12 beurten",
+    },
+    scorerace: {
+      title: "Scorerace", category: "Spel",
+      description: "Versla een tegenstander op totaalscore over tien beurten.",
+      goal: "Gooi tien beurten van drie darts en voer telkens je beurtscore in. Je tegenstander gooit na jouw beurt. Alle segmenten tellen. De hoogste totaalscore wint. Bij een gelijke score eindigt de race in gelijkspel.",
+      meta: "10 beurten",
+    },
     scoreblokken: {
       title: "Scoreblokken", category: "Training",
       description: "Train drie scoringsvakken en ontdek waar je de meeste punten laat liggen.",
@@ -94,9 +112,9 @@ const Training = (() => {
   const isMode = (mode) => Object.hasOwn(modes, mode);
   const isLevel = (level) => Object.hasOwn(levels, level);
   const recommend = (hits) => hits >= 12 ? "uitdaging" : hits >= 6 ? "groei" : "start";
-  const totalFor = (mode) => ({ test: 36, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10 })[mode];
+  const totalFor = (mode) => ({ test: 36, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10, groepering: 10, blokkade: 12, scorerace: 10 })[mode];
   const isCheckout = (mode) => mode === "rescue" || mode === "sprint";
-  const isScoring = mode => mode === "scoreblokken" || mode === "scorewissel" || mode === "scoreladder";
+  const isScoring = mode => mode === "scoreblokken" || mode === "scorewissel" || mode === "scoreladder" || ["groepering", "blokkade", "scorerace"].includes(mode);
   const dartLimit = (mode) => mode === "rescue" ? 2 : 3;
   const boardNumbers = Array.from({ length: 20 }, (_, index) => index + 1);
   const dartScores = { "0": 0, "25": 25, Bull: 50 };
@@ -158,7 +176,25 @@ const Training = (() => {
     return { count, hits, targets };
   }
 
-  const pointsFor = darts => darts.reduce((points, dart) => points + dartScores[dart], 0);
+  const pointsFor = darts => darts.reduce((points, dart) => points + (dart === "Kleine S20" ? 20 : dartScores[dart]), 0);
+
+  const rivalVisits = {
+    start: [26, 45, 41, 60, 22, 45, 57, 30, 59, 41],
+    groei: [45, 60, 81, 58, 26, 100, 60, 45, 85, 60],
+    uitdaging: [60, 100, 83, 140, 45, 95, 100, 60, 121, 100],
+  };
+  const legalVisitScores = new Set();
+  const values = [...new Set(Object.values(dartScores))];
+  for (const first of values) for (const second of values) for (const third of values) {
+    legalVisitScores.add(first + second + third);
+  }
+
+  function enterRaceScore(session, score) {
+    if (session.mode !== "scorerace" || !legalVisitScores.has(score)) return session;
+    const info = inspectScoring(session);
+    if (info.done) return session;
+    return append(session, { points: score, rival: rivalVisits[session.level][info.count] });
+  }
 
   function inspectScoring(session) {
     const { mode, level, attempts } = session;
@@ -167,6 +203,13 @@ const Training = (() => {
     const count = attempts.length;
     const score = attempts.reduce((points, visit) => points + visit.points, 0);
     const visitPoints = pointsFor(pending);
+    const info = { count, max, pending, limit: 3, score, visitPoints, done: count >= max };
+    if (mode === "groepering") return { ...info, target: 20, groups: attempts.filter(visit => visit.grouped).length };
+    if (mode === "blokkade") {
+      const switchTarget = count % 2 ? (level === "uitdaging" && count % 4 === 3 ? 18 : 19) : 20;
+      return { ...info, target: pending.length ? switchTarget : 20, switched: switchTarget !== 20 };
+    }
+    if (mode === "scorerace") return { ...info, rival: attempts.reduce((sum, visit) => sum + visit.rival, 0) };
     const goals = levels[level][mode];
     let target, step, segment;
     if (mode !== "scoreladder") {
@@ -259,13 +302,25 @@ const Training = (() => {
   }
 
   function scoreDart(session, dart) {
-    if ((!isCheckout(session.mode) && !isScoring(session.mode)) || !Object.hasOwn(dartScores, dart)) return session;
+    if (session.mode === "scorerace") return session;
+    if ((!isCheckout(session.mode) && !isScoring(session.mode)) || !(Object.hasOwn(dartScores, dart) || (session.mode === "groepering" && dart === "Kleine S20"))) return session;
     const info = inspect(session);
     if (info.done) return session;
     const darts = [...info.pending, dart];
     if (isScoring(session.mode)) {
       if (darts.length < info.limit) return { ...session, pending: darts };
       const points = pointsFor(darts);
+      if (session.mode === "groepering") {
+        const allowed = { start: ["S20"], groei: ["S20", "T20"], uitdaging: ["T20"] }[session.level];
+        const hits = darts.filter(value => allowed.includes(value)).length;
+        const grouped = hits === 3 && darts.every(value => value === darts[0]);
+        return append(session, { target: 20, points, darts, shots: 3, hits, grouped });
+      }
+      if (session.mode === "blokkade") {
+        const segments = session.level === "start" ? ["S", "D", "T"] : ["T"];
+        const hits = darts.slice(1).filter(dart => segments.some(prefix => dart === prefix + info.target)).length;
+        return append(session, { target: info.target, points, darts, shots: 2, hits, switched: info.switched, lastTwo: pointsFor(darts.slice(1)) });
+      }
       if (session.mode === "scoreladder") return append(session, { target: info.target, hit: points >= info.target, points, darts });
       const number = info.target;
       const hits = darts.filter((dart, index) => {
@@ -303,12 +358,19 @@ const Training = (() => {
     const info = inspect(session);
     if (!info.done) return null;
     if (isScoring(session.mode)) {
-      const { hits, targets } = tally(session.attempts);
+      const { hits, targets } = session.mode === "scorerace" ? { hits: 0, targets: {} } : tally(session.attempts);
       const visits = session.attempts.length;
       const bestVisit = Math.max(...session.attempts.map(visit => visit.points));
       const highestGoal = session.mode === "scoreladder"
         ? Math.max(0, ...session.attempts.filter(visit => visit.hit).map(visit => visit.target)) : undefined;
-      return { id: session.id, mode: session.mode, level: session.level, date,
+      const extra = {};
+      if (session.mode === "groepering") extra.groups = info.groups;
+      if (session.mode === "scorerace") extra.rival = info.rival;
+      if (session.mode === "blokkade") {
+        extra.switchPoints = session.attempts.filter(visit => visit.switched).reduce((sum, visit) => sum + visit.lastTwo, 0);
+        extra.stayPoints = session.attempts.filter(visit => !visit.switched).reduce((sum, visit) => sum + visit.lastTwo, 0);
+      }
+      return { id: session.id, mode: session.mode, level: session.level, date, ...extra,
         score: info.score, visits, bestVisit, hits, targetStats: targets,
         ...(highestGoal === undefined ? {} : { highestGoal }) };
     }
@@ -366,7 +428,7 @@ const Training = (() => {
     return { attempts, hits, targets, measuredCheckouts, checkoutDarts };
   }
 
-  return { doubles, levels, modes, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish,
+  return { doubles, levels, modes, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterRaceScore,
     recommend, start, inspect, mark, markVisit, scoreDart, toggleEntry, select, undo, result, readProgress, saveSession, summarize };
 })();
 
