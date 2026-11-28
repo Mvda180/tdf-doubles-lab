@@ -97,7 +97,6 @@ button:disabled { cursor: default; opacity: .52; }
 .app-menu-categories a { color: var(--subtle); }
 .app-menu-links :is(a, button):hover { background: var(--raised); }
 .app-menu-links :is(a, button):focus-visible { outline-offset: -3px; }
-#training-title, #scoring-title { scroll-margin-top: 1rem; }
 .app-menu-links [aria-current="page"] {
   box-shadow: inset 2px 0 var(--red);
   background: var(--gold-wash);
@@ -123,7 +122,25 @@ h1, h2, h3, p { margin-top: 0; }
 .hero .button span { border-left: 1px solid #76601e; padding-left: 12px; font-size: .86rem; font-weight: 650; }
 [data-mark="miss"] { color: var(--danger); }
 [data-mark="miss"]:hover:enabled { background: var(--danger-wash); border-color: var(--danger); }
-.dashboard { display: grid; grid-template-columns: minmax(0, 1fr) 263px; gap: 24px; margin: 33px 0 40px; align-items: start; }
+.home-overview { margin: 24px 0 40px; }
+#overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#overview .stat { border-top: 0; padding-top: 0; }
+.inner-view.category-page { max-width: 980px; }
+.category-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block-start: 20px; }
+.category-link {
+  display: grid;
+  gap: .45rem;
+  align-content: start;
+  padding: 1.15rem;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--red);
+  border-radius: .9rem;
+  background: var(--surface);
+  text-decoration: none;
+}
+.category-link:hover { border-color: var(--gold); background: var(--gold-wash); }
+.category-link strong { color: var(--gold-light); font-size: 1.2rem; }
+.category-link span { color: var(--subtle); line-height: 1.4; }
 .section-heading { margin-bottom: 17px; }
 .section-heading h2, .overview h2 { font-size: 1.52rem; letter-spacing: -.048em; margin-bottom: 5px; line-height: 1.15; }
 .section-heading p, .overview p { margin: 0; line-height: 1.48; color: var(--subtle); }
@@ -226,12 +243,6 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .skip-link { position: fixed; z-index: 3; left: 12px; top: 9px; transform: translateY(-200%); padding: 10px; background: var(--surface); }
 .skip-link:focus { transform: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 960px) {
-  .dashboard { grid-template-columns: minmax(0, 1fr); }
-  .overview { max-width: none; }
-  #overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  #overview .stat { border-top: 0; padding-top: 0; }
-}
 @media (max-width: 650px) {
   .site-width { width: calc(100% - 30px); }
   .brand { gap: 7px; }
@@ -243,7 +254,7 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
   .hero-lead { max-width: 235px; font-size: .98rem; margin: 18px 0; }
   #board { right: -26%; width: 89%; }
   .hero::after { background: linear-gradient(90deg, var(--dark) 12%, rgba(15,16,14,.8) 49%, transparent 91%); }
-  .dashboard { margin-top: 24px; gap: 17px; }
+  .category-links { grid-template-columns: 1fr; }
   .training-cards { grid-template-columns: 1fr; gap: 8px; }
   .training-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; padding: 12px; }
   .card-icon { grid-row: 1 / 4; margin-bottom: 0; }
@@ -400,7 +411,6 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
   background: var(--surface);
 }
 
-[aria-labelledby="scoring-title"] { margin-top: 2rem; }
 .card-icon.burenlek i::before, .card-icon.blokkade i::before, .card-icon.scorewissel i::before { content: "⇄"; font-size: 1.45rem; font-weight: 800; }
 .card-icon.scoringsvloer i, .card-icon.groepering i, .card-icon.scoreblokken i {
   width: 18px; height: 18px;

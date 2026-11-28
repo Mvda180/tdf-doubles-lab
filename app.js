@@ -4,10 +4,6 @@ const { doubles, levels, modes, doubleLabel, legBudgets, isMode, isLevel, isChec
 const home = document.querySelector("#home");
 const appMenu = document.querySelector("#app-menu");
 const menuToggle = document.querySelector("#app-menu-toggle");
-const categoryHeadings = new Map([
-  ["trainingen/doubles", "training-title"],
-  ["trainingen/scorend-vermogen", "scoring-title"],
-]);
 
 document.addEventListener("click", (event) => {
   if (!appMenu.open) return;
@@ -33,6 +29,16 @@ document.addEventListener("keydown", (event) => {
 });
 const play = document.querySelector("#play");
 const historyPage = document.querySelector("#history");
+const trainingsPage = document.querySelector("#trainings-page");
+const doublesPage = document.querySelector("#doubles-page");
+const scoringPage = document.querySelector("#scoring-page");
+const pages = new Map([
+  ["start", home],
+  ["trainingen", trainingsPage],
+  ["trainingen/doubles", doublesPage],
+  ["trainingen/scorend-vermogen", scoringPage],
+  ["voortgang", historyPage],
+]);
 const announcements = document.querySelector("#announcements");
 const dataNotice = document.querySelector("#data-notice");
 const dateFormat = new Intl.DateTimeFormat("nl-BE", {
@@ -160,8 +166,6 @@ function activityCards(keys) {
 }
 
 function renderHome() {
-  document.querySelector("#training-cards").innerHTML = activityCards(doublesModes);
-  document.querySelector("#scoring-cards").innerHTML = activityCards([...scoringModes, ...previousScoringModes.filter(sessionInProgress)]);
   const test = lastTest();
   const trainings = data.records.filter((record) => record.mode !== "test");
   const testButton = document.querySelector(".hero [data-start]");
@@ -314,8 +318,13 @@ function renderHistory() {
     </section>`;
 }
 
+function trainingReturnLink(mode) {
+  if (mode === "test") return "#start";
+  return isScoring(mode) ? "#trainingen/scorend-vermogen" : "#trainingen/doubles";
+}
+
 function intro(mode, subtitle) {
-  return `<a class="back-link" href="#trainingen">Naar trainingen</a>
+  return `<a class="back-link" href="${trainingReturnLink(mode)}">${mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen"}</a>
     <h1 id="play-title" tabindex="-1">${modes[mode].title}</h1>${subtitle ? `<p class="hint">${subtitle}</p>` : ""}`;
 }
 
@@ -558,7 +567,7 @@ function renderSession(session) {
   play.innerHTML = intro(mode, subtitle) + `<section class="panel">${controls}
     <p class="last-entry">${lastEntry(session)}</p>
     <div class="session-tools"><button class="quiet" data-undo aria-keyshortcuts="U" ${!info.count && !info.pending?.length ? "disabled" : ""}>Laatste invoer herstellen</button>
-    <a class="quiet" href="#trainingen">Pauzeer</a>
+    <a class="quiet" href="${trainingReturnLink(mode)}">Pauzeer</a>
     <button class="quiet" type="button" data-discard>Sessie afbreken</button></div></section>`;
 }
 
@@ -614,7 +623,7 @@ function renderResult(record) {
     <h2>Je resultaat</h2><p class="result-number">${scoreText(record)}</p>${detail}
     ${record.mode !== "test" ? scoreDetails([record], record.mode, "Resultaat van deze sessie") : ""}
     <div class="button-row">
-      <a class="button primary" href="#trainingen">Naar trainingen</a>
+      <a class="button primary" href="${trainingReturnLink(record.mode)}">${record.mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen"}</a>
       <a class="button" href="#voortgang">Bekijk mijn voortgang</a>
     </div>
     <div class="session-tools"><button class="quiet" data-replay="${record.mode}">Speel opnieuw</button>
@@ -624,36 +633,34 @@ function renderResult(record) {
 
 function route({ setup = false, focus = true } = {}) {
   appMenu.open = false;
-  if (!accountStore) { home.hidden = play.hidden = historyPage.hidden = true; return; }
   const hash = location.hash.slice(1);
   const mode = routeMode();
-  const view = hash === "voortgang" ? "history" : isMode(mode) ? "play" : "home";
-  home.hidden = view !== "home";
-  play.hidden = view !== "play";
-  historyPage.hidden = view !== "history";
-  const category = categoryHeadings.get(hash);
-  const activeNav = category ? hash : view === "history" ? "voortgang" : "trainingen";
+  const requestedPage = isMode(mode) ? play : pages.get(hash) ?? home;
+  const view = accountStore ? requestedPage : null;
+  for (const page of pages.values()) page.hidden = page !== view;
+  play.hidden = play !== view;
+  if (!view) return;
+
+  const activeNav = view === play ? trainingReturnLink(mode).slice(1) : hash;
   document.querySelectorAll("[data-nav]").forEach((link) => {
-    const active = link.dataset.nav === activeNav;
-    if (active) link.setAttribute("aria-current", "page");
+    if (link.dataset.nav === activeNav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  if (view === "home") renderHome();
-  if (view === "history") renderHistory();
-  if (view === "play") {
+  if (view === home) renderHome();
+  if (view === historyPage) renderHistory();
+  if (view === doublesPage) {
+    document.querySelector("#training-cards").innerHTML = activityCards(doublesModes);
+  }
+  if (view === scoringPage) {
+    document.querySelector("#scoring-cards").innerHTML = activityCards([...scoringModes, ...previousScoringModes.filter(sessionInProgress)]);
+  }
+  if (view === play) {
     if (!setup && sessionInProgress(mode)) renderSession(data.sessions[mode]);
     else renderSetup(mode);
   }
-  if (category) {
-    const heading = document.getElementById(category);
-    heading.setAttribute("tabindex", "-1");
-    if (focus) heading.focus({ preventScroll: true });
-    heading.scrollIntoView({ block: "start" });
-    return;
-  }
   if (focus) {
     window.scrollTo(0, 0);
-    const heading = document.querySelector("main > section:not([hidden]) h1");
+    const heading = view.querySelector("h1");
     heading?.setAttribute("tabindex", "-1");
     heading?.focus({ preventScroll: true });
   }
@@ -693,7 +700,7 @@ async function discardSession(session) {
   if (!window.confirm(`Wil je ${label} afbreken? Je invoer voor deze sessie komt niet in Mijn voortgang.`)) return;
   if (!await save(session, { discard: true })) return;
   if (routeMode() === session.mode) {
-    history.replaceState(null, "", "#trainingen");
+    history.replaceState(null, "", trainingReturnLink(session.mode));
     route();
   }
   notice("Sessie afgebroken.");
