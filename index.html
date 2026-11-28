@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=potlood-rechts">
+  <link rel="stylesheet" href="./styles.css?v=moderne-spelerskaart">
   <script defer src="./training.js?v=spel-of-training"></script>
   <script defer src="./app.js?v=sessie-afbreken"></script>
   <script type="module">
@@ -19,7 +19,7 @@
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=tab-instellingen").catch(() => {
+      import("./account.js?v=moderne-spelerskaart").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
@@ -41,7 +41,20 @@ TDF Trainings Lab</h1>
       </form>
       <div id="card-details" hidden>
         <button type="button" class="button card-edit" id="edit-card" aria-label="Spelerskaart bewerken" title="Spelerskaart bewerken"><span aria-hidden="true">✎</span></button>
-        <dl></dl>
+        <div class="player-identity">
+          <div class="player-avatar" aria-hidden="true">
+            <img id="player-photo" alt="" hidden>
+            <span id="player-initials"></span>
+          </div>
+          <div class="player-identity-text">
+            <p class="player-display-name" id="player-display-name"></p>
+            <p class="player-full-name" id="player-full-name" hidden></p>
+          </div>
+        </div>
+        <dl class="player-equipment">
+          <dt>Darts</dt>
+          <dd id="player-darts"></dd>
+        </dl>
         <button type="button" class="button primary" id="back-app">Naar trainingen</button>
       </div>
       <div id="settings-panel" class="settings-actions" hidden>
@@ -50,6 +63,12 @@ TDF Trainings Lab</h1>
         <button type="button" class="text-link" id="close-settings">Terug naar de app</button>
       </div>
       <form id="profile-form" hidden>
+        <div class="profile-photo-fields">
+          <label for="profile-photo-input">Profielfoto <small>(optioneel)</small></label>
+          <input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-describedby="profile-photo-help">
+          <p id="profile-photo-help">Kies een foto tot 12 MB. De app snijdt ze vierkant bij.</p>
+          <label id="profile-photo-remove" class="photo-remove" hidden><input name="removePhoto" type="checkbox"> Huidige foto verwijderen</label>
+        </div>
         <label>Voornaam<input name="firstName" maxlength="100" autocomplete="given-name" required></label>
         <label>Achternaam<input name="lastName" maxlength="100" autocomplete="family-name" required></label>
         <label>Bijnaam<input name="nickname" maxlength="100" autocomplete="nickname"></label>

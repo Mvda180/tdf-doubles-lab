@@ -72,11 +72,12 @@ el("auth-retry").onclick = () => location.reload();
 async function profile(uid, fields) {
   const ref = doc(db, "accounts", uid, "profile", "active");
   if (!fields) return (await getDocFromServer(ref)).data() ?? {};
-  await setDoc(ref, fields);
-  return fields;
+  await setDoc(ref, fields, { merge: true });
 }
 function card() {
   screen("profile-form","Mijn spelerskaart","Vul je spelerskaart voor Trainings Lab in.");
+  el("profile-form").reset();
+  el("profile-photo-remove").hidden = !player?.photo;
   for (const key of ["firstName","lastName","nickname","darts"]) {
     el("profile-form").elements[key].value = player?.[key] ?? (key === "nickname" ? player?.name || "" : "");
   }
@@ -151,30 +152,88 @@ async function next(epoch) {
   if (local) screen("local-import","Trainingen op dit toestel","Zijn deze resultaten van jou? Voeg ze toe aan je account. Bestaande accountresultaten blijven behouden.");
   else await enter(epoch);
 }
+async function prepareProfilePhoto(file) {
+  if (file.size > 12_000_000) throw new Error("Kies een foto van maximaal 12 MB.");
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const side = Math.min(width, height);
+    if (!side) throw new Error("Lege afbeelding");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 320;
+    const context = canvas.getContext("2d", { alpha: false });
+    context.drawImage(image, (width - side) / 2, (height - side) / 2, side, side, 0, 0, 320, 320);
+    const photo = canvas.toDataURL("image/jpeg", 0.82);
+    if (!photo.startsWith("data:image/jpeg;base64,") || photo.length > 200_000) {
+      throw new Error("Afbeelding te groot");
+    }
+    return photo;
+  } catch {
+    throw new Error("Deze foto kon niet worden verwerkt. Probeer een JPG, PNG of WebP.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 el("profile-form").onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget, epoch = generation;
-  const fields = Object.fromEntries(Array.from(new FormData(form), ([k,v])=>[k,v.trim()]));
+  const fields = Object.fromEntries(["firstName", "lastName", "nickname", "darts"].map(
+    key => [key, form.elements[key].value.trim()]
+  ));
   if (!fields.firstName || !fields.lastName) { status("Vul je voornaam en achternaam in."); return; }
   form.inert = true;
   try {
-    const saved = await profile(auth.currentUser.uid,fields);
+    const file = el("profile-photo-input").files[0];
+    if (file) {
+      try { fields.photo = await prepareProfilePhoto(file); }
+      catch (error) {
+        if (epoch === generation) status(error.message);
+        return;
+      }
+    } else if (form.elements.removePhoto.checked) {
+      fields.photo = null;
+    }
     if (epoch !== generation) return;
-    player = saved;
-    await next(epoch);
+    await profile(auth.currentUser.uid, fields);
+    if (epoch !== generation) return;
+    const editing = Boolean(player?.firstName && player?.lastName);
+    player = { ...player, ...fields };
+    if (editing) el("show-card").onclick();
+    else await next(epoch);
   } catch (error) { recovered(error,epoch); }
   finally { form.inert = false; }
 };
 el("show-card").onclick = () => {
-  screen("card-details",player.nickname || player.name || "Mijn spelerskaart","Je TDF-spelerskaart");
-  const list = el("card-details").querySelector("dl");
-  list.replaceChildren();
-  for (const [label,value] of [["Naam",[player.firstName,player.lastName].filter(Boolean).join(" ")],["Bijnaam",player.nickname],["Darts",player.darts]]) {
-    const term = document.createElement("dt"), description = document.createElement("dd");
-    term.textContent = label;
-    description.textContent = value || "Niet ingevuld";
-    list.append(term,description);
+  screen("card-details", "Spelerskaart", "");
+  const names = [player.firstName, player.lastName].filter(Boolean);
+  const fullName = names.join(" ");
+  const displayName = player.nickname || player.name || fullName || "Speler";
+  el("player-display-name").textContent = displayName;
+  el("player-full-name").textContent = fullName;
+  el("player-full-name").hidden = !fullName || fullName === displayName;
+  el("player-darts").textContent = player.darts || "Niet ingevuld";
+  el("player-initials").textContent = (names.length ? names : [displayName])
+    .map(name => Array.from(name.trim())[0] || "").join("").toLocaleUpperCase("nl-BE");
+  const photo = el("player-photo");
+  photo.hidden = true;
+  el("player-initials").hidden = false;
+  photo.removeAttribute("src");
+  if (typeof player.photo === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(player.photo)) {
+    photo.src = player.photo;
+    if (photo.complete && photo.naturalWidth) {
+      photo.hidden = false;
+      el("player-initials").hidden = true;
+    }
   }
+  el("gate-title").focus();
+};
+el("player-photo").onload = () => {
+  el("player-photo").hidden = false;
+  el("player-initials").hidden = true;
 };
 el("edit-card").onclick = () => {
   card();

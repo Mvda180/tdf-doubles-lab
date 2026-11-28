@@ -218,7 +218,32 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .card-icon.leg i::before { content: ""; position: absolute; inset: 5px; background: currentColor; border-radius: 50%; }
 
 #gate-intro:empty { display: none; }
-.account-panel.show-player-card { position: relative; padding-top: clamp(4.5rem, 10vw, 5.5rem); }
+.account-panel.show-player-card {
+  position: relative;
+  padding-top: 1.5rem;
+  background: radial-gradient(ellipse at top right, var(--red-wash), transparent 62%), var(--surface);
+}
+.show-player-card #gate-title { padding-inline-end: 3rem; font-size: .9rem; color: var(--subtle); margin-bottom: 1.5rem; }
+.player-identity { display: flex; align-items: center; gap: clamp(.75rem, 4vw, 1.25rem); }
+.player-avatar {
+  width: clamp(3.5rem, 17vw, 5.25rem); aspect-ratio: 1; flex: none;
+  display: grid; place-items: center; overflow: hidden;
+  border: 2px solid var(--gold); border-radius: 50%;
+  background: var(--gold-wash); color: var(--gold-light);
+  font-size: 1.2rem; font-weight: 800;
+}
+.player-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.player-identity-text { min-width: 0; overflow-wrap: anywhere; }
+.player-identity .player-display-name { margin: 0; color: var(--ink); font-size: clamp(1.35rem, 5vw, 2rem); font-weight: 800; line-height: 1.15; }
+.player-identity .player-full-name { margin: .25rem 0 0; }
+.player-equipment { margin-block: 1.25rem; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
+.player-equipment dt { font-size: .875rem; color: var(--gold-light); }
+.player-equipment dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.profile-photo-fields { display: grid; gap: .35rem; }
+.profile-photo-fields label[for] { display: block; }
+.profile-photo-fields p { margin: 0; font-size: .875rem; }
+.profile-photo-fields .photo-remove { display: flex; align-items: center; gap: .5rem; }
+.profile-photo-fields input[type="checkbox"] { width: auto; accent-color: var(--gold); }
 .card-edit.button {
   position: absolute;
   top: 1rem;
