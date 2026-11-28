@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, collection, getDocsFromServer, runTransaction, getDocFromServer, setDoc }
+import { getFirestore, doc, collection, getDocsFromServer, runTransaction, getDocFromServer, setDoc, query, limit }
   from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 import { firebaseConfig } from "./firebase-config.js?v=independent-accounts";
@@ -15,15 +15,16 @@ const trainingMenu = el("training-menu");
 const status = message => { el("auth-status").textContent = message; };
 let player, creating = false, generation = 0, progressStore, local;
 let settingsFromGate = false;
+const resetDocId = "__progress_reset";
 function screen(form, title, intro) {
   window.doublesLab.setAccount(null);
   trainingMenu.hidden = true;
   el("gate").hidden = false;
-  for (const id of ["access", "profile-form", "local-import", "card-details", "cloud-import", "settings-panel"]) el(id).hidden = id !== form;
+  for (const id of ["access", "profile-form", "local-import", "card-details", "cloud-import", "settings-panel", "reset-progress-panel"]) el(id).hidden = id !== form;
   el("gate-title").textContent = title;
   el("gate-intro").textContent = intro;
   el("gate").classList.toggle("show-player-card", form === "card-details");
-  el("gate-settings").hidden = !auth.currentUser || form === "settings-panel" || form === "cloud-import" || form === "card-details";
+  el("gate-settings").hidden = !auth.currentUser || form === "settings-panel" || form === "cloud-import" || form === "card-details" || form === "reset-progress-panel";
   el("auth-retry").hidden = true;
   status("");
 }
@@ -43,7 +44,9 @@ function message(error) {
     "auth/weak-password":"Kies een wachtwoord van minstens zes tekens.",
     "auth/too-many-requests":"Te veel pogingen. Probeer het later opnieuw.",
     "auth/invalid-email":"Controleer je e-mailadres.",
-    "permission-denied":"Je account heeft geen toegang tot deze gegevens."
+    "permission-denied":"Je account heeft geen toegang tot deze gegevens.",
+    "progress-reset-pending":"Het wissen is onderbroken. Open Instellingen en kies opnieuw ‘Voortgang wissen’ om het af te maken.",
+    "progress-reset-changed":"Je voortgang is op een ander toestel gewist. Vernieuw de pagina."
   })[error.code] || "De verbinding met je account is mislukt. Probeer het opnieuw.";
 }
 el("switch-auth").onclick = () => { creating = !creating; login(); };
@@ -88,15 +91,76 @@ async function loadProgress(database, uid) {
   const [s, r] = await Promise.all([getDocsFromServer(sessions), getDocsFromServer(records)]);
   return {
     version: 2,
-    sessions: Object.fromEntries(s.docs.map(d => [d.id, JSON.parse(d.data().payload)])),
+    sessions: Object.fromEntries(s.docs.filter(d => d.id !== resetDocId).map(d => [d.id, JSON.parse(d.data().payload)])),
     records: r.docs.map(d => JSON.parse(d.data().payload)).sort((a, b) => b.date.localeCompare(a.date))
   };
 }
 function storeFor(uid) {
   const sessions = collection(db, "accounts", uid, "doublesLabSessions");
   const records = collection(db, "accounts", uid, "doublesLabResults");
-  const load = () => loadProgress(db, uid);
-  const save = (session, previous, record) => runTransaction(db,async tx => {
+  const resetRef = doc(sessions, resetDocId);
+  let loadedReset;
+  const resetState = snapshot => JSON.parse(snapshot.data()?.payload ?? "null");
+  const checkReset = state => {
+    if (state?.pending) throw Object.assign(new Error("reset pending"), { code: "progress-reset-pending" });
+  };
+  const readReset = async () => {
+    const state = resetState(await getDocFromServer(resetRef));
+    checkReset(state);
+    return state;
+  };
+  const hasReset = async () => {
+    const state = await readReset();
+    loadedReset = state?.id;
+    return Boolean(state);
+  };
+  const load = async () => {
+    const resetId = (await readReset())?.id;
+    const progress = await loadProgress(db, uid);
+    if ((await readReset())?.id !== resetId) {
+      throw Object.assign(new Error("reset changed"), { code: "progress-reset-changed" });
+    }
+    loadedReset = resetId;
+    return progress;
+  };
+  const writeProgress = (action, expectedReset) => runTransaction(db, async tx => {
+    const state = resetState(await tx.get(resetRef));
+    if (state?.pending || state?.id !== expectedReset) throw Error("conflict");
+    return action(tx);
+  });
+  const reset = async () => {
+    const requestedId = crypto.randomUUID();
+    const id = await runTransaction(db, async tx => {
+      const state = resetState(await tx.get(resetRef));
+      if (state?.pending) return state.id;
+      tx.set(resetRef, { payload: JSON.stringify({ id: requestedId, pending: true }) });
+      return requestedId;
+    });
+
+    // The marker blocks new saves and lets a retry continue after an interrupted batch.
+    for (const group of [sessions, records]) {
+      while (true) {
+        const snapshot = await getDocsFromServer(query(group, limit(100)));
+        const entries = snapshot.docs.filter(entry => group !== sessions || entry.id !== resetDocId);
+        if (!entries.length) break;
+        const deleted = await runTransaction(db, async tx => {
+          const state = resetState(await tx.get(resetRef));
+          if (state?.id !== id || !state.pending) return false;
+          for (const entry of entries) tx.delete(entry.ref);
+          return true;
+        });
+        if (!deleted) return;
+      }
+    }
+    const completed = await runTransaction(db, async tx => {
+      const state = resetState(await tx.get(resetRef));
+      if (state?.id !== id) return false;
+      if (state.pending) tx.set(resetRef, { payload: JSON.stringify({ id, pending: false }) });
+      return true;
+    });
+    if (completed) loadedReset = id;
+  };
+  const save = (session, previous, record) => writeProgress(async tx => {
     const ref = doc(sessions,session.mode);
     const latest = await tx.get(ref);
     if (latest.data()?.payload !== JSON.stringify(previous)) throw Error("conflict");
@@ -104,8 +168,8 @@ function storeFor(uid) {
     const result = doc(records,session.id);
     if (record) tx.set(result,{payload:JSON.stringify(record)});
     else if (previous?.id === session.id && Training.inspect(previous).done) tx.delete(result);
-  });
-  const discard = session => runTransaction(db, async tx => {
+  }, loadedReset);
+  const discard = session => writeProgress(async tx => {
     const ref = doc(sessions, session.mode);
     const latest = await tx.get(ref);
     if (!latest.exists()) return;
@@ -113,18 +177,20 @@ function storeFor(uid) {
       throw Error("conflict");
     }
     tx.delete(ref);
-  });
-  const importMissing = async (items, group, key) => {
+  }, loadedReset);
+  const importMissing = async (items, group, key, resetId) => {
     for (const item of items) {
       const ref = doc(group,item[key]);
-      await runTransaction(db,async tx => {
+      if (group === sessions && ref.id === resetDocId) continue;
+      await writeProgress(async tx => {
         if (!(await tx.get(ref)).exists()) tx.set(ref,{payload:JSON.stringify(item)});
-      });
+      }, resetId);
     }
   };
-  return {load,save,discard,async importProgress(old) {
-    await importMissing(old.records,records,"id");
-    await importMissing(Object.values(old.sessions),sessions,"mode");
+  return {load,save,discard,reset,hasReset,async importProgress(old) {
+    const resetId = loadedReset;
+    await importMissing(old.records,records,"id",resetId);
+    await importMissing(Object.values(old.sessions),sessions,"mode",resetId);
   }};
 }
 async function enter(epoch) {
@@ -148,7 +214,9 @@ function localProgress() {
   } catch { return null; }
 }
 async function next(epoch) {
-  local = localProgress();
+  const wasReset = await progressStore.hasReset();
+  if (epoch !== generation) return;
+  local = wasReset ? null : localProgress();
   if (local) screen("local-import","Trainingen op dit toestel","Zijn deze resultaten van jou? Voeg ze toe aan je account. Bestaande accountresultaten blijven behouden.");
   else await enter(epoch);
 }
@@ -242,6 +310,7 @@ el("edit-card").onclick = () => {
 function showSettings() {
   screen("settings-panel", "Instellingen", "");
   el("open-cloud-import").hidden = settingsFromGate;
+  el("open-reset-progress").hidden = !progressStore || !player?.firstName || !player?.lastName;
   el("gate-title").focus();
 }
 el("show-settings").onclick = () => {
@@ -255,6 +324,36 @@ el("gate-settings").onclick = () => {
 el("close-settings").onclick = () => {
   if (settingsFromGate) location.reload();
   else returnToApp();
+};
+el("open-reset-progress").onclick = () => {
+  screen("reset-progress-panel", "Voortgang wissen",
+    "Je wist alle trainings- en spelresultaten, je instaptest en alle lopende sessies op je Trainings Lab-account. Je spelerskaart en account blijven behouden. Wissen kan niet ongedaan worden gemaakt.");
+  el("gate-title").focus();
+};
+el("cancel-reset-progress").onclick = showSettings;
+el("reset-progress-panel").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (form.inert || !progressStore) return;
+  const epoch = generation;
+  const store = progressStore;
+  form.inert = true;
+  status("Je voortgang wordt gewist…");
+  try {
+    await store.reset();
+    if (epoch !== generation) return;
+    local = null;
+    showSettings();
+    status("Je voortgang is gewist. Je kunt opnieuw beginnen.");
+  } catch (error) {
+    if (epoch === generation) {
+      status(error.code === "permission-denied"
+        ? "Je account heeft geen toestemming om de voortgang te wissen."
+        : "Wissen kon niet worden afgerond. Controleer je verbinding en probeer opnieuw.");
+    }
+  } finally {
+    form.inert = false;
+  }
 };
 el("open-cloud-import").onclick = () => {
   el("cloud-import").reset();

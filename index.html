@@ -19,7 +19,7 @@
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=moderne-spelerskaart").catch(() => {
+      import("./account.js?v=voortgang-wissen").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
@@ -59,9 +59,14 @@ TDF Trainings Lab</h1>
       </div>
       <div id="settings-panel" class="settings-actions" hidden>
         <button type="button" class="button" id="open-cloud-import">Oude trainingen overzetten</button>
+        <button type="button" class="button" id="open-reset-progress">Voortgang wissen</button>
         <button type="button" class="button" id="logout">Afmelden</button>
         <button type="button" class="text-link" id="close-settings">Terug naar de app</button>
       </div>
+      <form id="reset-progress-panel" class="settings-actions" hidden>
+        <button type="button" class="button" id="cancel-reset-progress">Annuleren</button>
+        <button type="submit" class="button" data-mark="miss">Voortgang definitief wissen</button>
+      </form>
       <form id="profile-form" hidden>
         <div class="profile-photo-fields">
           <label for="profile-photo-input">Profielfoto <small>(optioneel)</small></label>
