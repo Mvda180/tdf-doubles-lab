@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=eigen-oefeningen">
+  <link rel="stylesheet" href="./styles.css?v=instellingen">
   <script defer src="./training.js?v=eigen-oefeningen"></script>
   <script defer src="./app.js?v=eigen-oefeningen"></script>
   <script type="module">
@@ -19,7 +19,7 @@
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=voortgang-wissen").catch(() => {
+      import("./account.js?v=instellingen").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
@@ -29,6 +29,7 @@
   <a class="skip-link" href="#main">Naar inhoud</a>
   <main class="site-width" id="main" tabindex="-1">
     <section id="gate" class="account-panel" aria-labelledby="gate-title">
+      <button type="button" class="settings-back" id="close-settings" hidden><svg class="settings-back-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5m7-7-7 7 7 7"/></svg> Terug naar de app</button>
       <h1 id="gate-title" tabindex="-1">Aanmelden bij
 TDF Trainings Lab</h1>
       <p id="gate-intro">Meld je aan met je e-mailadres en wachtwoord om verder te trainen.</p>
@@ -57,11 +58,40 @@ TDF Trainings Lab</h1>
         </dl>
         <button type="button" class="button primary" id="back-app">Naar trainingen</button>
       </div>
-      <div id="settings-panel" class="settings-actions" hidden>
-        <button type="button" class="button" id="open-cloud-import">Oude trainingen overzetten</button>
-        <button type="button" class="button" id="open-reset-progress">Voortgang wissen</button>
-        <button type="button" class="button" id="logout">Afmelden</button>
-        <button type="button" class="text-link" id="close-settings">Terug naar de app</button>
+      <div id="settings-panel" hidden>
+        <section class="settings-group" id="settings-training" aria-labelledby="settings-training-title">
+          <h2 id="settings-training-title">Trainingsgegevens</h2>
+          <div class="settings-list">
+            <button type="button" class="settings-row" id="open-cloud-import" aria-labelledby="open-cloud-import-label" aria-describedby="open-cloud-import-description">
+              <span class="settings-icon-box"><svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg></span>
+              <span class="settings-row-copy">
+                <span class="settings-row-title" id="open-cloud-import-label">Oude trainingen overzetten</span>
+                <span class="settings-row-description" id="open-cloud-import-description">Kopieer resultaten uit je vroegere account.</span>
+              </span>
+              <svg class="settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button type="button" class="settings-row settings-row-danger" id="open-reset-progress" aria-labelledby="open-reset-progress-label" aria-describedby="open-reset-progress-description">
+              <span class="settings-icon-box"><svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5"/></svg></span>
+              <span class="settings-row-copy">
+                <span class="settings-row-title" id="open-reset-progress-label">Voortgang wissen</span>
+                <span class="settings-row-description" id="open-reset-progress-description">Wis je resultaten en begin opnieuw.</span>
+              </span>
+              <svg class="settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </section>
+        <section class="settings-group" aria-labelledby="settings-account-title">
+          <h2 id="settings-account-title">Account</h2>
+          <div class="settings-list">
+            <button type="button" class="settings-row" id="logout" aria-labelledby="logout-label">
+              <span class="settings-icon-box"><svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4m4-12 4 4-4 4m-5-4h9"/></svg></span>
+              <span class="settings-row-copy">
+                <span class="settings-row-title" id="logout-label">Afmelden</span>
+              </span>
+              <svg class="settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </section>
       </div>
       <form id="reset-progress-panel" class="settings-actions" hidden>
         <button type="button" class="button" id="cancel-reset-progress">Annuleren</button>

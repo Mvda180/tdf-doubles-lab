@@ -24,6 +24,8 @@ function screen(form, title, intro) {
   el("gate-title").textContent = title;
   el("gate-intro").textContent = intro;
   el("gate").classList.toggle("show-player-card", form === "card-details");
+  el("gate").classList.toggle("show-settings", form === "settings-panel");
+  el("close-settings").hidden = form !== "settings-panel";
   el("gate-settings").hidden = !auth.currentUser || form === "settings-panel" || form === "cloud-import" || form === "card-details" || form === "reset-progress-panel";
   el("auth-retry").hidden = true;
   status("");
@@ -311,6 +313,7 @@ function showSettings() {
   screen("settings-panel", "Instellingen", "");
   el("open-cloud-import").hidden = settingsFromGate;
   el("open-reset-progress").hidden = !progressStore || !player?.firstName || !player?.lastName;
+  el("settings-training").hidden = el("open-cloud-import").hidden && el("open-reset-progress").hidden;
   el("gate-title").focus();
 }
 el("show-settings").onclick = () => {
