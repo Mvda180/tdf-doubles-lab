@@ -214,8 +214,8 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 #gate-title { white-space: pre-line; }
 
 .card-icon.wissel i::before { content: "⇄"; font-size: 1.45rem; font-weight: 800; }
-.card-icon.leg i { width: 19px; height: 19px; border: 1.5px solid; border-radius: 50%; }
-.card-icon.leg i::before { content: ""; position: absolute; inset: 5px; background: currentColor; border-radius: 50%; }
+.card-icon.koudedoubles i, .card-icon.leg i { width: 19px; height: 19px; border: 1.5px solid; border-radius: 50%; }
+.card-icon.koudedoubles i::before, .card-icon.leg i::before { content: ""; position: absolute; inset: 5px; background: currentColor; border-radius: 50%; }
 
 #gate-intro:empty { display: none; }
 .account-panel.show-player-card {
@@ -258,15 +258,15 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .settings-actions { display: grid; gap: .75rem; justify-items: start; }
 
 [aria-labelledby="scoring-title"] { margin-top: 2rem; }
-.card-icon.blokkade i::before, .card-icon.scorewissel i::before { content: "⇄"; font-size: 1.45rem; font-weight: 800; }
-.card-icon.groepering i, .card-icon.scoreblokken i {
+.card-icon.burenlek i::before, .card-icon.blokkade i::before, .card-icon.scorewissel i::before { content: "⇄"; font-size: 1.45rem; font-weight: 800; }
+.card-icon.scoringsvloer i, .card-icon.groepering i, .card-icon.scoreblokken i {
   width: 18px; height: 18px;
   background: linear-gradient(to top, currentColor 0 100%) left bottom / 4px 40% no-repeat,
     linear-gradient(to top, currentColor 0 100%) center bottom / 4px 70% no-repeat,
     linear-gradient(to top, currentColor 0 100%) right bottom / 4px 100% no-repeat;
 }
-.card-icon.scorerace, .card-icon.scoreladder { background: var(--red-wash); color: var(--red-light); }
-.card-icon.scorerace i, .card-icon.scoreladder i {
+.card-icon.scorecontract, .card-icon.scorerace, .card-icon.scoreladder { background: var(--red-wash); color: var(--red-light); }
+.card-icon.scorecontract i, .card-icon.scorerace i, .card-icon.scoreladder i {
   width: 15px; height: 19px; border-inline: 2px solid currentColor;
   background: repeating-linear-gradient(to bottom, transparent 0 4px, currentColor 4px 6px);
 }

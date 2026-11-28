@@ -9,8 +9,8 @@ const dataNotice = document.querySelector("#data-notice");
 const dateFormat = new Intl.DateTimeFormat("nl-BE", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
-const doublesModes = ["bingo", "rescue", "sprint", "wissel", "leg"];
-const scoringModes = ["groepering", "blokkade", "scorerace"];
+const doublesModes = ["bingo", "rescue", "sprint", "wissel", "leg", "koudedoubles"];
+const scoringModes = ["groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract"];
 const previousScoringModes = ["scoreblokken", "scorewissel", "scoreladder"];
 const percentFormat = new Intl.NumberFormat("nl-BE", { style: "percent", maximumFractionDigits: 1 });
 const decimalFormat = new Intl.NumberFormat("nl-BE", { maximumFractionDigits: 1 });
@@ -101,6 +101,10 @@ function scoreText(record) {
     case "test": return `${record.hits}/36 geraakt`;
     case "bingo": return `${record.hits}/${record.targetCount} doubles`;
     case "rescue": return `${record.hits}/6 finishes`;
+    case "burenlek": return `${record.hits}/36 op doel`;
+    case "scoringsvloer": return `Vloer ${decimalFormat.format(record.floor)} punten`;
+    case "scorecontract": return `${record.earned}/50 spelpunten`;
+    case "koudedoubles": return `${record.hits}/18 eerste darts raak`;
     case "groepering": return `${record.groups}/${record.visits} groepen`;
     case "blokkade": return `${decimalFormat.format(record.switchPoints / 6)} gem. met wissel`;
     case "scorerace": return `${record.score}–${record.rival} · ${record.score === record.rival ? "Gelijkspel" : record.score > record.rival ? "Gewonnen" : "Verloren"}`;
@@ -161,7 +165,25 @@ function scoreDetails(records, mode, label) {
     const best = records.reduce((top, record) => Math.max(top, record.bestVisit), 0);
     const hits = records.reduce((total, record) => total + record.hits, 0);
     let specialty;
-    if (mode === "groepering") {
+    if (mode === "burenlek") {
+      const totals = {};
+      for (const record of records) for (const [target, counts] of Object.entries(record.drift)) {
+        const row = totals[target] ??= {};
+        for (const [segment, count] of Object.entries(counts)) row[segment] = (row[segment] ?? 0) + count;
+      }
+      return `<div class="stats-table"><table aria-label="${label}"><thead><tr><th scope="col">Doel</th>
+        <th scope="col">Raak</th><th scope="col">Buurvakken</th><th scope="col">Zelfde nummer, buiten triple</th><th scope="col">Elders</th></tr></thead>
+        <tbody>${Object.entries(totals).map(([target, row]) => `<tr><th scope="row">${target}</th><td>${row.raak ?? 0}</td>
+          <td>${Training.adjacent[target].map(number => `${number}: ${row[number] ?? 0}`).join(" · ")}</td>
+          <td>${row.zelfde ?? 0}</td><td>${row.elders ?? 0}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+    if (mode === "scoringsvloer") {
+      const floor = records.reduce((total, record) => total + record.floor, 0) / records.length;
+      specialty = `Scoringsvloer: ${decimalFormat.format(floor)} punten · ${visits - hits}/${visits} beurten onder de doelscore van het gekozen niveau`;
+    } else if (mode === "scorecontract") {
+      const earned = records.reduce((total, record) => total + record.earned, 0);
+      specialty = `${earned} spelpunten · ${hits}/${visits} contracten gehaald`;
+    } else if (mode === "groepering") {
       const groups = records.reduce((total, record) => total + record.groups, 0);
       specialty = `Volledige groepen: ${groups}/${visits} · ${rate(groups, visits)}`;
     } else if (mode === "blokkade") {
@@ -269,6 +291,11 @@ function intro(mode, subtitle) {
 }
 
 function levelSummary(mode, id, level) {
+  const scoring = Training.scoringLevels[id];
+  if (mode === "burenlek") return `${id === "uitdaging" ? "Triples " : "Nummers "}${scoring.neighbors.join(" · ")}`;
+  if (mode === "scoringsvloer") return `Vloerdoel ${scoring.floor} punten`;
+  if (mode === "scorecontract") return `Doelen ${scoring.contracts.join(" · ")}`;
+  if (mode === "koudedoubles") return scoring.cold.map(doubleLabel).join(" · ");
   if (mode === "groepering") return { start: "Grote single 20", groei: "Grote single 20 of T20", uitdaging: "T20" }[id];
   if (mode === "blokkade") return { start: "Wissel tussen 20 en 19", groei: "Wissel tussen T20 en T19", uitdaging: "Wissel tussen T20, T19 en T18" }[id];
   if (mode === "scorerace") return { start: "Tegenstander met rustig tempo", groei: "Tegenstander met gemiddeld tempo", uitdaging: "Tegenstander met hoog tempo" }[id];
@@ -328,6 +355,7 @@ function lastEntry(session) {
   const last = session.attempts.at(-1);
   if (!last) return "";
   if (isScoring(session.mode)) {
+    if (session.mode === "scorecontract") return `Laatste beurt ${last.points} punten · ${last.earned} spelpunten`;
     const outcome = session.mode === "scoreladder" ? (last.hit ? " · doel gehaald" : " · doel gemist") : "";
     return `Laatste beurt ${last.points} punten${outcome}`;
   }
@@ -374,6 +402,14 @@ function dartPicker() {
     </div>`;
 }
 
+function visitScoreForm(selected = true) {
+  return `<form id="race-form"><label for="race-score">Je score met drie darts</label>
+    <input id="race-score" name="score" type="number" min="0" max="180" step="1" inputmode="numeric" required ${selected ? "" : "disabled"}>
+    <button class="button primary" type="submit" ${selected ? "" : "disabled"}>Beurt invoeren</button>
+    <p class="hint" id="race-error" role="status"></p>
+  </form>`;
+}
+
 function renderSession(session) {
   const info = Training.inspect(session);
   const { mode, level } = session;
@@ -384,6 +420,26 @@ function renderSession(session) {
   }
   let controls;
   switch (mode) {
+    case "burenlek":
+      controls = meter(`Beurt ${info.count + 1} van ${info.max}`, `Dart ${info.pending.length + 1} van 3`, info.count, info.max) +
+        `<p class="target">${level === "uitdaging" ? "T" : ""}${info.target}</p><p>Directe buurvakken: ${info.neighbors.join(" en ")}.</p>` +
+        currentDarts(info.pending, 3) + dartPicker();
+      break;
+    case "scoringsvloer":
+      controls = meter(`Beurt ${info.count + 1} van ${info.max}`, `Vloerdoel ${info.target}`, info.count, info.max) +
+        '<p>Kies zelf je doel. Voer na drie darts je beurtscore in.</p>' + visitScoreForm();
+      break;
+    case "scorecontract":
+      controls = meter(`Beurt ${info.count + 1} van ${info.max}`, `${info.earned} spelpunten`, info.count, info.max) +
+        `<p>Kies je contract vóór je gooit.</p><div class="target-grid" aria-label="Contracten">${info.contracts.map((target, index) =>
+          `<button type="button" class="target-chip" data-target="${target}" aria-pressed="${target === session.selection}">${target}+ · ${[1, 3, 5][index]} spelpunten</button>`).join("")}</div>` +
+        visitScoreForm(info.contracts.includes(session.selection));
+      break;
+    case "koudedoubles":
+      controls = meter(`Dart ${info.count + 1} van ${info.max}`, `${info.hits} raak`, info.count, info.max) +
+        `<p class="target">${doubleLabel(info.target)}</p><p>Gooi één dart. Haal ze uit het bord en stap terug voor je volgende poging.</p>` +
+        markButtons("Raak", "Gemist");
+      break;
     case "groepering": {
       const target = levelSummary(mode, level, levels[level]);
       controls = meter(`Beurt ${info.count + 1} van ${info.max}`, `${info.groups} groepen`, info.count, info.max) +
@@ -404,11 +460,7 @@ function renderSession(session) {
         `<ul class="result-breakdown race-score" aria-label="Stand"><li><strong>Jij</strong><span>${info.score}</span></li>
           <li><strong>Tegenstander</strong><span>${info.rival}</span></li></ul>
         ${last ? `<p>Vorige beurt tegenstander: ${last.rival} punten.</p>` : ""}
-        <form id="race-form"><label for="race-score">Je score met drie darts</label>
-          <input id="race-score" name="score" type="number" min="0" max="180" step="1" inputmode="numeric" required>
-          <button class="button primary" type="submit">Beurt invoeren</button>
-          <p class="hint" id="race-error" role="status"></p>
-        </form>`;
+        ` + visitScoreForm();
       break;
     }
     case "scorewissel":
@@ -484,6 +536,10 @@ function renderSession(session) {
 function renderResult(record) {
   let detail;
   switch (record.mode) {
+    case "burenlek":
+    case "scoringsvloer":
+    case "scorecontract":
+    case "koudedoubles":
     case "groepering":
     case "blokkade":
     case "scorerace":
@@ -612,6 +668,7 @@ async function updateSession(next, control, message) {
   announcements.textContent = info.done
     ? `Sessie afgerond. ${scoreText(data.records.find((record) => record.id === next.id))}.`
     : next.mode === "scorerace" ? `${message} Stand ${info.score} tegen ${info.rival}.`
+      : Training.isVisitScore(next.mode) ? message
       : isScoring(next.mode) ? `${message} ${info.visitPoints} punten in de huidige beurt.`
       : isCheckout(next.mode) ? `${message} ${info.visit.remaining} over.`
       : `${message} Volgend doel ${doubleLabel(info.target)}.`;
@@ -623,10 +680,10 @@ async function updateSession(next, control, message) {
 document.addEventListener("submit", (event) => {
   if (event.target.id === "race-form") {
     event.preventDefault();
-    const session = data.sessions.scorerace;
-    if (!session) return;
+    const session = data.sessions[routeMode()];
+    if (!session || !Training.isVisitScore(session.mode)) return;
     const value = event.target.elements.score.valueAsNumber;
-    const next = Training.enterRaceScore(session, value);
+    const next = Training.enterVisitScore(session, value);
     if (next === session) {
       document.querySelector("#race-error").textContent = "Die score is met drie darts niet mogelijk.";
       return;

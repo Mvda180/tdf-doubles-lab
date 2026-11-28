@@ -86,6 +86,26 @@ const Training = (() => {
       goal: "Gooi tien beurten van drie darts en voer telkens je beurtscore in. Je tegenstander gooit na jouw beurt. Alle segmenten tellen. De hoogste totaalscore wint. Bij een gelijke score eindigt de race in gelijkspel.",
       meta: "10 beurten",
     },
+    burenlek: {
+      title: "Burenlek", category: "Training", meta: "36 darts",
+      description: "Ontdek naar welk buurvak je vaak afwijkt.",
+      goal: "Gooi drie darts per beurt op het getoonde nummer. Noteer alle segmenten. Je eindrapport laat per doel zien hoe vaak je op het doel, in elk direct buurvak of elders landde. Op Uitdaging mik je op de triple.",
+    },
+    scoringsvloer: {
+      title: "Scoringsvloer", category: "Training", meta: "12 beurten",
+      description: "Trek je zwakste beurten omhoog.",
+      goal: "Gooi twaalf vrije scoringsbeurten. Kies zelf je doel. Voer na elke beurt je totaalscore in. Je scoringsvloer is het gemiddelde van je vier laagste beurten. Je ziet ook hoe vaak je onder de vloerdoelscore van jouw niveau bleef.",
+    },
+    scorecontract: {
+      title: "Scorecontract", category: "Spel", meta: "10 beurten",
+      description: "Kies vóór je gooit hoeveel punten je durft te beloven.",
+      goal: "Kies voor elke beurt één van drie contracten. Haal je het gekozen doel in drie darts, dan verdien je 1, 3 of 5 spelpunten. Bij een misser krijg je voor die beurt 0. Na tien beurten telt alleen het totaal aan spelpunten voor je eindstand.",
+    },
+    koudedoubles: {
+      title: "Koude doubles", category: "Training", meta: "18 eerste darts",
+      description: "Oefen je eerste dart op een double zonder een vorige pijl als richtpunt.",
+      goal: "Gooi één dart per getoonde double. Haal die dart meteen uit het bord, stap weg en neem je wedstrijdroutine opnieuw op voor het volgende doel. Zo meet je achttien afzonderlijke eerste darts.",
+    },
     scoreblokken: {
       title: "Scoreblokken", category: "Training",
       description: "Train drie scoringsvakken en ontdek waar je de meeste punten laat liggen.",
@@ -112,9 +132,9 @@ const Training = (() => {
   const isMode = (mode) => Object.hasOwn(modes, mode);
   const isLevel = (level) => Object.hasOwn(levels, level);
   const recommend = (hits) => hits >= 12 ? "uitdaging" : hits >= 6 ? "groei" : "start";
-  const totalFor = (mode) => ({ test: 36, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10, groepering: 10, blokkade: 12, scorerace: 10 })[mode];
+  const totalFor = (mode) => ({ test: 36, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10, groepering: 10, blokkade: 12, scorerace: 10, burenlek: 12, scoringsvloer: 12, scorecontract: 10, koudedoubles: 18 })[mode];
   const isCheckout = (mode) => mode === "rescue" || mode === "sprint";
-  const isScoring = mode => mode === "scoreblokken" || mode === "scorewissel" || mode === "scoreladder" || ["groepering", "blokkade", "scorerace"].includes(mode);
+  const isScoring = mode => mode === "scoreblokken" || mode === "scorewissel" || mode === "scoreladder" || ["groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract"].includes(mode);
   const dartLimit = (mode) => mode === "rescue" ? 2 : 3;
   const boardNumbers = Array.from({ length: 20 }, (_, index) => index + 1);
   const dartScores = { "0": 0, "25": 25, Bull: 50 };
@@ -189,10 +209,25 @@ const Training = (() => {
     legalVisitScores.add(first + second + third);
   }
 
-  function enterRaceScore(session, score) {
-    if (session.mode !== "scorerace" || !legalVisitScores.has(score)) return session;
+  const scoringLevels = {
+    start: { floor: 35, contracts: [30, 50, 70], neighbors: [20, 19], cold: [20, 16, 8] },
+    groei: { floor: 55, contracts: [45, 70, 95], neighbors: [20, 19, 18], cold: [20, 8, 18, 16, 10, 12] },
+    uitdaging: { floor: 75, contracts: [60, 95, 125], neighbors: [20, 19, 18], cold: [25, 7, 16, 3, 20, 11] },
+  };
+  const adjacent = { 20: [5, 1], 19: [7, 3], 18: [1, 4] };
+  const isVisitScore = mode => ["scorerace", "scoringsvloer", "scorecontract"].includes(mode);
+
+  function enterVisitScore(session, score) {
+    if (!isVisitScore(session.mode) || !legalVisitScores.has(score)) return session;
     const info = inspectScoring(session);
     if (info.done) return session;
+    if (session.mode === "scoringsvloer") return append(session, { target: info.target, points: score, hit: score >= info.target });
+    if (session.mode === "scorecontract") {
+      const index = info.contracts.indexOf(session.selection);
+      if (index < 0) return session;
+      const hit = score >= session.selection;
+      return append(session, { target: session.selection, points: score, hit, earned: hit ? [1, 3, 5][index] : 0 });
+    }
     return append(session, { points: score, rival: rivalVisits[session.level][info.count] });
   }
 
@@ -204,6 +239,14 @@ const Training = (() => {
     const score = attempts.reduce((points, visit) => points + visit.points, 0);
     const visitPoints = pointsFor(pending);
     const info = { count, max, pending, limit: 3, score, visitPoints, done: count >= max };
+    if (mode === "burenlek") {
+      const targets = scoringLevels[level].neighbors;
+      const target = targets[Math.floor(count / (max / targets.length))];
+      return { ...info, target, neighbors: adjacent[target] };
+    }
+    if (mode === "scoringsvloer") return { ...info, target: scoringLevels[level].floor };
+    if (mode === "scorecontract") return { ...info, contracts: scoringLevels[level].contracts,
+      earned: attempts.reduce((sum, visit) => sum + visit.earned, 0) };
     if (mode === "groepering") return { ...info, target: 20, groups: attempts.filter(visit => visit.grouped).length };
     if (mode === "blokkade") {
       const switchTarget = count % 2 ? (level === "uitdaging" && count % 4 === 3 ? 18 : 19) : 20;
@@ -237,6 +280,10 @@ const Training = (() => {
       const index = count % 18;
       const target = session.pair[phase === "wisselen" ? index % 2 : Math.floor(index / 9)];
       return { ...info, phase, target };
+    }
+    if (mode === "koudedoubles") {
+      const targets = scoringLevels[level].cold;
+      return { ...info, target: targets[count % targets.length] };
     }
     if (mode === "leg") return inspectLeg(session, info);
     if (mode === "test") {
@@ -302,7 +349,7 @@ const Training = (() => {
   }
 
   function scoreDart(session, dart) {
-    if (session.mode === "scorerace") return session;
+    if (isVisitScore(session.mode)) return session;
     if ((!isCheckout(session.mode) && !isScoring(session.mode)) || !(Object.hasOwn(dartScores, dart) || (session.mode === "groepering" && dart === "Kleine S20"))) return session;
     const info = inspect(session);
     if (info.done) return session;
@@ -310,6 +357,14 @@ const Training = (() => {
     if (isScoring(session.mode)) {
       if (darts.length < info.limit) return { ...session, pending: darts };
       const points = pointsFor(darts);
+      if (session.mode === "burenlek") {
+        const drift = darts.map(value => {
+          const number = /^[SDT]/.test(value) ? Number(value.slice(1)) : 0;
+          if (number === info.target) return session.level !== "uitdaging" || value.startsWith("T") ? "raak" : "zelfde";
+          return info.neighbors.includes(number) ? String(number) : "elders";
+        });
+        return append(session, { target: info.target, points, darts, shots: 3, hits: drift.filter(value => value === "raak").length, drift });
+      }
       if (session.mode === "groepering") {
         const allowed = { start: ["S20"], groei: ["S20", "T20"], uitdaging: ["T20"] }[session.level];
         const hits = darts.filter(value => allowed.includes(value)).length;
@@ -342,6 +397,9 @@ const Training = (() => {
 
   function select(session, target) {
     const info = inspect(session);
+    if (session.mode === "scorecontract") {
+      return info.done || !info.contracts.includes(target) ? session : { ...session, selection: target };
+    }
     if (session.mode !== "bingo" || info.done || !info.canChoose || !info.remaining.includes(target)) return session;
     return { ...session, selection: target };
   }
@@ -364,6 +422,19 @@ const Training = (() => {
       const highestGoal = session.mode === "scoreladder"
         ? Math.max(0, ...session.attempts.filter(visit => visit.hit).map(visit => visit.target)) : undefined;
       const extra = {};
+      if (session.mode === "scorecontract") extra.earned = info.earned;
+      if (session.mode === "scoringsvloer") {
+        const weakest = session.attempts.map(visit => visit.points).sort((a, b) => a - b).slice(0, 4);
+        extra.floor = weakest.reduce((sum, score) => sum + score, 0) / weakest.length;
+        extra.goal = info.target;
+      }
+      if (session.mode === "burenlek") {
+        extra.drift = {};
+        for (const visit of session.attempts) {
+          const row = extra.drift[visit.target] ??= {};
+          for (const direction of visit.drift) row[direction] = (row[direction] ?? 0) + 1;
+        }
+      }
       if (session.mode === "groepering") extra.groups = info.groups;
       if (session.mode === "scorerace") extra.rival = info.rival;
       if (session.mode === "blokkade") {
@@ -428,7 +499,7 @@ const Training = (() => {
     return { attempts, hits, targets, measuredCheckouts, checkoutDarts };
   }
 
-  return { doubles, levels, modes, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterRaceScore,
+  return { doubles, levels, modes, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterVisitScore, isVisitScore, scoringLevels, adjacent,
     recommend, start, inspect, mark, markVisit, scoreDart, toggleEntry, select, undo, result, readProgress, saveSession, summarize };
 })();
 
