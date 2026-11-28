@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141513">
-  <meta name="description" content="Train doubles en checkouts met The Darts Family. Speel doubles-trainingen op je eigen niveau en volg je vooruitgang.">
+  <meta name="description" content="Train doubles, checkouts en scorend vermogen met The Darts Family. Oefen op je eigen niveau en volg je vooruitgang.">
   <title>TDF Trainings Lab · The Darts Family</title>
   <meta name="apple-mobile-web-app-title" content="TDF Trainings Lab">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=moderne-spelerskaart">
-  <script defer src="./training.js?v=spel-of-training"></script>
-  <script defer src="./app.js?v=sessie-afbreken"></script>
+  <link rel="stylesheet" href="./styles.css?v=scorend-vermogen">
+  <script defer src="./training.js?v=scorend-vermogen"></script>
+  <script defer src="./app.js?v=scorend-vermogen"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
@@ -116,9 +116,13 @@ TDF Trainings Lab</h1>
       <div class="dashboard">
         <section aria-labelledby="training-title">
           <header class="section-heading">
-            <div><h2 id="training-title">Kies je training</h2><p>Gooi op je eigen bord en hou hier je score bij.</p></div>
+            <div><h2 id="training-title">Doubles</h2><p>Gooi op je eigen bord en hou hier je score bij.</p></div>
           </header>
           <div id="training-cards" class="training-cards"></div>
+          <section aria-labelledby="scoring-title">
+            <header class="section-heading"><h2 id="scoring-title">Scorend vermogen</h2></header>
+            <div id="scoring-cards" class="training-cards"></div>
+          </section>
         </section>
         <aside class="overview" aria-labelledby="overview-title">
           <h2 id="overview-title">Mijn voortgang</h2>
