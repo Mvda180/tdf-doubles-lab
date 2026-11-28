@@ -72,7 +72,8 @@ button:disabled { cursor: default; opacity: .52; }
   background: var(--surface);
   box-shadow: 0 10px 26px #0009;
 }
-.app-menu-links > * {
+.app-menu-links > :is(a, button),
+.app-menu-categories a {
   display: flex;
   align-items: center;
   width: 100%;
@@ -87,8 +88,16 @@ button:disabled { cursor: default; opacity: .52; }
   text-align: start;
   text-decoration: none;
 }
-.app-menu-links > *:hover { background: var(--raised); }
-.app-menu-links > *:focus-visible { outline-offset: -3px; }
+.app-menu-categories {
+  margin: 0 .3rem .35rem 1rem;
+  padding: 0 0 0 .35rem;
+  border-inline-start: 1px solid var(--line);
+  list-style: none;
+}
+.app-menu-categories a { color: var(--subtle); }
+.app-menu-links :is(a, button):hover { background: var(--raised); }
+.app-menu-links :is(a, button):focus-visible { outline-offset: -3px; }
+#training-title, #scoring-title { scroll-margin-top: 1rem; }
 .app-menu-links [aria-current="page"] {
   box-shadow: inset 2px 0 var(--red);
   background: var(--gold-wash);

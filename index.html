@@ -10,9 +10,9 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=menu-onder-logo">
+  <link rel="stylesheet" href="./styles.css?v=trainingscategorieen">
   <script defer src="./training.js?v=eigen-oefeningen"></script>
-  <script defer src="./app.js?v=menu-onder-logo"></script>
+  <script defer src="./app.js?v=trainingscategorieen"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
@@ -138,6 +138,10 @@ TDF Trainings Lab</h1>
           </summary>
           <nav class="app-menu-links" aria-label="Hoofdnavigatie">
             <a href="#trainingen" data-nav="trainingen">Trainingen</a>
+            <ul class="app-menu-categories" aria-label="Trainingscategorieën">
+              <li><a href="#trainingen/doubles" data-nav="trainingen/doubles">Doubles</a></li>
+              <li><a href="#trainingen/scorend-vermogen" data-nav="trainingen/scorend-vermogen">Scorend vermogen</a></li>
+            </ul>
             <a href="#voortgang" data-nav="voortgang">Mijn voortgang</a>
             <button id="show-settings" type="button">Instellingen</button>
           </nav>
@@ -157,16 +161,18 @@ TDF Trainings Lab</h1>
         </div>
       </div>
       <div class="dashboard">
-        <section aria-labelledby="training-title">
-          <header class="section-heading">
-            <div><h2 id="training-title">Doubles</h2><p>Gooi op je eigen bord en hou hier je score bij.</p></div>
-          </header>
-          <div id="training-cards" class="training-cards"></div>
+        <div>
+          <section aria-labelledby="training-title">
+            <header class="section-heading">
+              <div><h2 id="training-title">Doubles</h2><p>Gooi op je eigen bord en hou hier je score bij.</p></div>
+            </header>
+            <div id="training-cards" class="training-cards"></div>
+          </section>
           <section aria-labelledby="scoring-title">
             <header class="section-heading"><h2 id="scoring-title">Scorend vermogen</h2></header>
             <div id="scoring-cards" class="training-cards"></div>
           </section>
-        </section>
+        </div>
         <aside class="overview" aria-labelledby="overview-title">
           <h2 id="overview-title">Mijn voortgang</h2>
           <div id="overview"></div>

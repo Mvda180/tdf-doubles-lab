@@ -4,15 +4,25 @@ const { doubles, levels, modes, doubleLabel, legBudgets, isMode, isLevel, isChec
 const home = document.querySelector("#home");
 const appMenu = document.querySelector("#app-menu");
 const menuToggle = document.querySelector("#app-menu-toggle");
+const categoryHeadings = new Map([
+  ["trainingen/doubles", "training-title"],
+  ["trainingen/scorend-vermogen", "scoring-title"],
+]);
 
 document.addEventListener("click", (event) => {
   if (!appMenu.open) return;
   if (!appMenu.contains(event.target)) {
     if (appMenu.contains(document.activeElement)) menuToggle.focus();
     appMenu.open = false;
-  } else if (event.target.closest(".app-menu-links a")) {
-    appMenu.open = false;
-    menuToggle.focus();
+    return;
+  }
+  const link = event.target.closest(".app-menu-links a");
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  appMenu.open = false;
+  menuToggle.focus();
+  if (link.hash === location.hash) {
+    event.preventDefault();
+    route();
   }
 });
 document.addEventListener("keydown", (event) => {
@@ -621,8 +631,10 @@ function route({ setup = false, focus = true } = {}) {
   home.hidden = view !== "home";
   play.hidden = view !== "play";
   historyPage.hidden = view !== "history";
+  const category = categoryHeadings.get(hash);
+  const activeNav = category ? hash : view === "history" ? "voortgang" : "trainingen";
   document.querySelectorAll("[data-nav]").forEach((link) => {
-    const active = link.dataset.nav === (view === "history" ? "voortgang" : "trainingen");
+    const active = link.dataset.nav === activeNav;
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
@@ -631,6 +643,13 @@ function route({ setup = false, focus = true } = {}) {
   if (view === "play") {
     if (!setup && sessionInProgress(mode)) renderSession(data.sessions[mode]);
     else renderSetup(mode);
+  }
+  if (category) {
+    const heading = document.getElementById(category);
+    heading.setAttribute("tabindex", "-1");
+    if (focus) heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: "start" });
+    return;
   }
   if (focus) {
     window.scrollTo(0, 0);
