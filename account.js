@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, collection, getDocsFromServer, runTransaction, getDocFromServer, setDoc, query, limit }
+import { getFirestore, doc, collection, getDocsFromServer, runTransaction, getDocFromServer, setDoc, query, limit, startAfter }
   from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 import { firebaseConfig } from "./firebase-config.js?v=independent-accounts";
@@ -16,6 +16,10 @@ const status = message => { el("auth-status").textContent = message; };
 let player, creating = false, generation = 0, progressStore, local;
 let settingsFromGate = false;
 const resetDocId = "__progress_reset";
+const personalPrefix = "__personal_";
+const personalDocId = (kind, id) => personalPrefix + kind + "_" + id;
+const isPersonalDoc = id => id.startsWith(personalPrefix);
+const isPersonalDefinition = id => id.startsWith(personalPrefix + "plan_") || id.startsWith(personalPrefix + "exercise_");
 function screen(form, title, intro) {
   window.doublesLab.setAccount(null);
   trainingMenu.hidden = true;
@@ -91,9 +95,15 @@ async function loadProgress(database, uid) {
   const sessions = collection(database, "accounts", uid, "doublesLabSessions");
   const records = collection(database, "accounts", uid, "doublesLabResults");
   const [s, r] = await Promise.all([getDocsFromServer(sessions), getDocsFromServer(records)]);
+  const personal = PersonalTraining.empty();
+  for (const entry of s.docs.filter(item => isPersonalDoc(item.id))) {
+    const kind = entry.id.slice(personalPrefix.length).split("_", 1)[0];
+    if (PersonalTraining.kinds.includes(kind)) personal[kind].push(JSON.parse(entry.data().payload));
+  }
   return {
     version: 2,
-    sessions: Object.fromEntries(s.docs.filter(d => d.id !== resetDocId).map(d => [d.id, JSON.parse(d.data().payload)])),
+    personal,
+    sessions: Object.fromEntries(s.docs.filter(d => d.id !== resetDocId && !isPersonalDoc(d.id)).map(d => [d.id, JSON.parse(d.data().payload)])),
     records: r.docs.map(d => JSON.parse(d.data().payload)).sort((a, b) => b.date.localeCompare(a.date))
   };
 }
@@ -141,10 +151,14 @@ function storeFor(uid) {
 
     // The marker blocks new saves and lets a retry continue after an interrupted batch.
     for (const group of [sessions, records]) {
+      let cursor;
       while (true) {
-        const snapshot = await getDocsFromServer(query(group, limit(100)));
-        const entries = snapshot.docs.filter(entry => group !== sessions || entry.id !== resetDocId);
-        if (!entries.length) break;
+        const batch = query(group, limit(100));
+        const snapshot = await getDocsFromServer(cursor ? query(batch, startAfter(cursor)) : batch);
+        if (snapshot.empty) break;
+        cursor = snapshot.docs.at(-1);
+        const entries = snapshot.docs.filter(entry => group !== sessions || (entry.id !== resetDocId && !isPersonalDefinition(entry.id)));
+        if (!entries.length) continue;
         const deleted = await runTransaction(db, async tx => {
           const state = resetState(await tx.get(resetRef));
           if (state?.id !== id || !state.pending) return false;
@@ -183,13 +197,27 @@ function storeFor(uid) {
   const importMissing = async (items, group, key, resetId) => {
     for (const item of items) {
       const ref = doc(group,item[key]);
-      if (group === sessions && ref.id === resetDocId) continue;
+      if (group === sessions && (ref.id === resetDocId || isPersonalDoc(ref.id))) continue;
       await writeProgress(async tx => {
         if (!(await tx.get(ref)).exists()) tx.set(ref,{payload:JSON.stringify(item)});
       }, resetId);
     }
   };
-  return {load,save,discard,reset,hasReset,async importProgress(old) {
+  const savePersonal = (kind, entry, previous) => writeProgress(async tx => {
+    const ref = doc(sessions, personalDocId(kind, entry.id));
+    if (kind === "exercise" || kind === "plan") {
+      const current = (await tx.get(ref)).data()?.payload;
+      if ((current ? JSON.parse(current).revision : undefined) !== previous?.revision) throw Error("conflict");
+    }
+    if (kind === "measure") {
+      const planDoc = await tx.get(doc(sessions, personalDocId("plan", entry.plan)));
+      const plan = JSON.parse(planDoc.data()?.payload ?? "null");
+      if (plan?.start !== entry.start || entry.week > plan.weeks) throw Error("conflict");
+    }
+    if (kind === "result" && (await tx.get(ref)).exists()) return;
+    tx.set(ref, { payload: JSON.stringify(entry) });
+  }, loadedReset);
+  return {load,save,discard,reset,hasReset,savePersonal,async importProgress(old) {
     const resetId = loadedReset;
     await importMissing(old.records,records,"id",resetId);
     await importMissing(Object.values(old.sessions),sessions,"mode",resetId);
@@ -330,7 +358,7 @@ el("close-settings").onclick = () => {
 };
 el("open-reset-progress").onclick = () => {
   screen("reset-progress-panel", "Voortgang wissen",
-    "Je wist alle trainings- en spelresultaten, je instaptest en alle lopende sessies op je Trainings Lab-account. Je spelerskaart en account blijven behouden. Wissen kan niet ongedaan worden gemaakt.");
+    "Je wist alle trainings- en spelresultaten, je 501-metingen, je instaptest en alle lopende sessies op je Trainings Lab-account. De oefeningen en trajecten die je hebt gemaakt blijven behouden, net als je spelerskaart. Wissen kan niet ongedaan worden gemaakt.");
   el("gate-title").focus();
 };
 el("cancel-reset-progress").onclick = showSettings;

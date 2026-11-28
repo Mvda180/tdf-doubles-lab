@@ -32,11 +32,13 @@ const historyPage = document.querySelector("#history");
 const trainingsPage = document.querySelector("#trainings-page");
 const doublesPage = document.querySelector("#doubles-page");
 const scoringPage = document.querySelector("#scoring-page");
+const personalPage = document.querySelector("#personal-page");
 const pages = new Map([
   ["start", home],
   ["trainingen", trainingsPage],
   ["trainingen/doubles", doublesPage],
   ["trainingen/scorend-vermogen", scoringPage],
+  [PersonalTraining.path.slice(1), personalPage],
   ["voortgang", historyPage],
 ]);
 const announcements = document.querySelector("#announcements");
@@ -49,16 +51,34 @@ const scoringModes = ["groepering", "blokkade", "scorerace", "burenlek", "scorin
 const previousScoringModes = ["scoreblokken", "scorewissel", "scoreladder"];
 const percentFormat = new Intl.NumberFormat("nl-BE", { style: "percent", maximumFractionDigits: 1 });
 const decimalFormat = new Intl.NumberFormat("nl-BE", { maximumFractionDigits: 1 });
-let data = Training.readProgress(null);
+let data = { ...Training.readProgress(null), personal: PersonalTraining.empty() };
 let historyFilter = "all";
 let levelFilter = "all";
 let multiplier = "S";
 
 let accountStore = null;
 let saving = false;
+const personalView = PersonalTraining.mount(personalPage, () => data, savePersonal, message => {
+  announcements.textContent = message;
+});
+async function savePersonal(kind, entry, previous) {
+  const store = accountStore;
+  if (!store) return false;
+  try {
+    await store.savePersonal(kind, entry, previous);
+  } catch (error) {
+    if (error.message === "conflict") throw error;
+    throw Error("Gegevens konden niet worden bewaard. Controleer je verbinding en probeer opnieuw.");
+  }
+  if (accountStore !== store) return false;
+  const items = data.personal[kind].filter(item => item.id !== entry.id);
+  data.personal[kind] = [...items, entry];
+  return true;
+}
 function setAccount(store, progress) {
+  if (accountStore !== store) personalView.clear();
   accountStore = store;
-  data = progress ?? Training.readProgress(null);
+  data = progress ?? { ...Training.readProgress(null), personal: PersonalTraining.empty() };
   historyFilter = levelFilter = "all";
   notice("");
   route({ focus: false });
@@ -283,6 +303,7 @@ function scoreDetails(records, mode, label) {
 }
 
 function renderHistory() {
+  document.querySelector("#personal-history").innerHTML = PersonalTraining.progressMarkup(data.personal);
   const test = lastTest();
   const previous = data.records.filter((record) => record.mode === "test")[1];
   const records = data.records.filter((record) =>
@@ -635,19 +656,23 @@ function route({ setup = false, focus = true } = {}) {
   appMenu.open = false;
   const hash = location.hash.slice(1);
   const mode = routeMode();
-  const requestedPage = isMode(mode) ? play : pages.get(hash) ?? home;
+  const personalRoute = location.hash.startsWith(PersonalTraining.path + "/");
+  const trainingPage = personalRoute ? personalPage : pages.get(hash) ?? home;
+  const requestedPage = isMode(mode) ? play : trainingPage;
   const view = accountStore ? requestedPage : null;
   for (const page of pages.values()) page.hidden = page !== view;
   play.hidden = play !== view;
   if (!view) return;
 
-  const activeNav = view === play ? trainingReturnLink(mode).slice(1) : hash;
+  const currentPage = view === personalPage ? PersonalTraining.path.slice(1) : hash;
+  const activeNav = view === play ? trainingReturnLink(mode).slice(1) : currentPage;
   document.querySelectorAll("[data-nav]").forEach((link) => {
     if (link.dataset.nav === activeNav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
   if (view === home) renderHome();
   if (view === historyPage) renderHistory();
+  if (view === personalPage) personalView.render(location.hash);
   if (view === doublesPage) {
     document.querySelector("#training-cards").innerHTML = activityCards(doublesModes);
   }

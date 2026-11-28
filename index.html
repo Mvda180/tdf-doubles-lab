@@ -10,16 +10,17 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=aparte-trainingspaginas">
+  <link rel="stylesheet" href="./styles.css?v=mijn-trajecten">
   <script defer src="./training.js?v=eigen-oefeningen"></script>
-  <script defer src="./app.js?v=aparte-trainingspaginas"></script>
+  <script defer src="./personal.js?v=mijn-trajecten"></script>
+  <script defer src="./app.js?v=mijn-trajecten"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=menu-onder-logo").catch(() => {
+      import("./account.js?v=mijn-trajecten").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
@@ -141,6 +142,7 @@ TDF Trainings Lab</h1>
             <ul class="app-menu-categories" aria-label="Trainingscategorieën">
               <li><a href="#trainingen/doubles" data-nav="trainingen/doubles">Doubles</a></li>
               <li><a href="#trainingen/scorend-vermogen" data-nav="trainingen/scorend-vermogen">Scorend vermogen</a></li>
+              <li><a href="#trainingen/mijn-trajecten" data-nav="trainingen/mijn-trajecten">Mijn trajecten</a></li>
             </ul>
             <a href="#voortgang" data-nav="voortgang">Mijn voortgang</a>
             <button id="show-settings" type="button">Instellingen</button>
@@ -178,6 +180,10 @@ TDF Trainings Lab</h1>
           <strong>Scorend vermogen</strong>
           <span>Train je precisie en verhoog je scores.</span>
         </a>
+        <a class="category-link" href="#trainingen/mijn-trajecten">
+          <strong>Mijn trajecten</strong>
+          <span>Maak eigen oefeningen en plan je vooruitgang.</span>
+        </a>
       </div>
     </section>
     <section id="doubles-page" class="inner-view category-page" aria-labelledby="training-title" hidden>
@@ -194,10 +200,17 @@ TDF Trainings Lab</h1>
       </header>
       <div id="scoring-cards" class="training-cards"></div>
     </section>
+    <section id="personal-page" class="inner-view" aria-labelledby="personal-title" hidden>
+      <a class="back-link" id="personal-back" href="#trainingen">Naar trainingen</a>
+      <h1 id="personal-title" tabindex="-1">Mijn trajecten</h1>
+      <p id="personal-status" role="status"></p>
+      <div id="personal-content"></div>
+    </section>
     <section id="history" class="inner-view" aria-labelledby="history-title" hidden>
       <a class="back-link" href="#trainingen">Naar trainingen</a>
       <header class="section-heading"><div><h1 id="history-title">Mijn voortgang</h1><p>Je resultaten worden bij je TDF-account bewaard.</p></div></header>
       <div id="history-content"></div>
+      <div id="personal-history"></div>
     </section>
     <section id="play" class="inner-view" aria-labelledby="play-title" hidden></section>
   </main>
