@@ -2,6 +2,25 @@
 
 const { doubles, levels, modes, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring } = Training;
 const home = document.querySelector("#home");
+const appMenu = document.querySelector("#app-menu");
+const menuToggle = document.querySelector("#app-menu-toggle");
+
+document.addEventListener("click", (event) => {
+  if (!appMenu.open) return;
+  if (!appMenu.contains(event.target)) {
+    if (appMenu.contains(document.activeElement)) menuToggle.focus();
+    appMenu.open = false;
+  } else if (event.target.closest(".app-menu-links a")) {
+    appMenu.open = false;
+    menuToggle.focus();
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !appMenu.open) return;
+  event.preventDefault();
+  appMenu.open = false;
+  menuToggle.focus();
+});
 const play = document.querySelector("#play");
 const historyPage = document.querySelector("#history");
 const announcements = document.querySelector("#announcements");
@@ -594,6 +613,7 @@ function renderResult(record) {
 }
 
 function route({ setup = false, focus = true } = {}) {
+  appMenu.open = false;
   if (!accountStore) { home.hidden = play.hidden = historyPage.hidden = true; return; }
   const hash = location.hash.slice(1);
   const mode = routeMode();
@@ -748,7 +768,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (play.hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+  if (play.hidden || appMenu.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.target.closest("input, select, textarea, [contenteditable]")) return;
   const key = event.key.toLowerCase();
   const shortcuts = { r: '[data-mark="hit"]', m: '[data-mark="miss"]', u: "[data-undo]" };

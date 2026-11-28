@@ -10,16 +10,16 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=instellingen">
+  <link rel="stylesheet" href="./styles.css?v=menu-onder-logo">
   <script defer src="./training.js?v=eigen-oefeningen"></script>
-  <script defer src="./app.js?v=eigen-oefeningen"></script>
+  <script defer src="./app.js?v=menu-onder-logo"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=instellingen").catch(() => {
+      import("./account.js?v=menu-onder-logo").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
@@ -130,12 +130,20 @@ TDF Trainings Lab</h1>
         <img class="brand-mark" src="./icons/tdf-180.png" alt="" width="64" height="64">
         <strong>TDF Trainings Lab</strong>
       </a>
-      <nav aria-label="Hoofdnavigatie">
-        <a href="#trainingen" data-nav="trainingen">Trainingen</a>
-        <a href="#voortgang" data-nav="voortgang">Mijn voortgang</a>
+      <div class="header-actions">
+        <details id="app-menu" class="app-menu">
+          <summary id="app-menu-toggle" class="button app-menu-toggle">
+            <span class="app-menu-icon" aria-hidden="true"></span>
+            Menu
+          </summary>
+          <nav class="app-menu-links" aria-label="Hoofdnavigatie">
+            <a href="#trainingen" data-nav="trainingen">Trainingen</a>
+            <a href="#voortgang" data-nav="voortgang">Mijn voortgang</a>
+            <button id="show-settings" type="button">Instellingen</button>
+          </nav>
+        </details>
         <button id="show-card" type="button" class="button">Spelerskaart</button>
-        <button id="show-settings" type="button" class="button">Instellingen</button>
-      </nav>
+      </div>
     </div>
     <p id="data-notice" role="status" hidden></p>
     <section hidden id="home" aria-label="Trainingen">

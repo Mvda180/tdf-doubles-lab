@@ -326,7 +326,7 @@ el("gate-settings").onclick = () => {
 };
 el("close-settings").onclick = () => {
   if (settingsFromGate) location.reload();
-  else returnToApp();
+  else returnToApp(el("app-menu-toggle"));
 };
 el("open-reset-progress").onclick = () => {
   screen("reset-progress-panel", "Voortgang wissen",
@@ -394,11 +394,13 @@ el("cloud-import").onsubmit = async event => {
     el("logout").disabled = false;
   }
 };
-function returnToApp() {
+function returnToApp(focusTarget) {
   const epoch = generation;
-  enter(epoch).catch(error => recovered(error, epoch));
+  enter(epoch).then(() => {
+    if (epoch === generation) focusTarget?.focus();
+  }).catch(error => recovered(error, epoch));
 }
-el("back-app").onclick = returnToApp;
+el("back-app").onclick = () => returnToApp(el("show-card"));
 el("import-yes").onclick = async () => {
   const epoch = generation;
   el("local-import").inert = true;
