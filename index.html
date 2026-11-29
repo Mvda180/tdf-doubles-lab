@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=singles-bull">
+  <link rel="stylesheet" href="./styles.css?v=spelerskaart-home">
   <script defer src="./target-drills.js?v=singles-bull"></script>
   <script defer src="./training.js?v=singles-bull"></script>
   <script defer src="./personal.js?v=singles-bull"></script>
@@ -21,7 +21,7 @@
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=mijn-trajecten").catch(() => {
+      import("./account.js?v=spelerskaart-home").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
@@ -42,24 +42,6 @@ TDF Trainings Lab</h1>
         <button class="text-link" type="button" id="switch-auth">Nieuw account aanmaken</button>
         <button class="text-link" type="button" id="reset-password">Wachtwoord vergeten?</button>
       </form>
-      <div id="card-details" hidden>
-        <button type="button" class="button card-edit" id="edit-card" aria-label="Spelerskaart bewerken" title="Spelerskaart bewerken"><span aria-hidden="true">✎</span></button>
-        <div class="player-identity">
-          <div class="player-avatar" aria-hidden="true">
-            <img id="player-photo" alt="" hidden>
-            <span id="player-initials"></span>
-          </div>
-          <div class="player-identity-text">
-            <p class="player-display-name" id="player-display-name"></p>
-            <p class="player-full-name" id="player-full-name" hidden></p>
-          </div>
-        </div>
-        <dl class="player-equipment">
-          <dt>Darts</dt>
-          <dd id="player-darts"></dd>
-        </dl>
-        <button type="button" class="button primary" id="back-app">Naar trainingen</button>
-      </div>
       <div id="settings-panel" hidden>
         <section class="settings-group" id="settings-training" aria-labelledby="settings-training-title">
           <h2 id="settings-training-title">Trainingsgegevens</h2>
@@ -110,7 +92,10 @@ TDF Trainings Lab</h1>
         <label>Achternaam<input name="lastName" maxlength="100" autocomplete="family-name" required></label>
         <label>Bijnaam<input name="nickname" maxlength="100" autocomplete="nickname"></label>
         <label>Met welke darts speel je?<input name="darts" maxlength="200"></label>
-        <button class="button primary">Spelerskaart bewaren</button>
+        <div class="button-row">
+          <button class="button primary" type="submit">Spelerskaart bewaren</button>
+          <button class="button" type="button" id="cancel-profile" hidden>Annuleren</button>
+        </div>
       </form>
       <form id="cloud-import" hidden>
         <label>E-mailadres van je vroegere account<input type="email" name="email" autocomplete="off" required></label>
@@ -151,18 +136,37 @@ TDF Trainings Lab</h1>
             <button id="show-settings" type="button">Instellingen</button>
           </nav>
         </details>
-        <button id="show-card" type="button" class="button">Spelerskaart</button>
       </div>
     </div>
     <p id="data-notice" role="status" hidden></p>
     <section hidden id="home" aria-label="Hoofdscherm">
-      <div class="hero">
-        <canvas id="board" width="880" height="880" aria-hidden="true"></canvas>
-        <div class="hero-copy">
-          <p class="eyebrow">THE DARTS FAMILY <span></span> DOUBLES</p>
-          <h1>Raak je<br><em>doubles.</em></h1>
-          <p class="hero-lead">Train de buitenring. Red je finish na een misser. Gooi uit als het telt.</p>
-          <button class="button primary" data-start="test">Doe de instaptest <span>36 darts</span></button>
+      <div class="home-feature">
+        <section class="home-player-card" aria-labelledby="player-card-title">
+          <h2 id="player-card-title">Spelerskaart</h2>
+          <button type="button" class="button card-edit" id="edit-card" aria-label="Spelerskaart bewerken" title="Spelerskaart bewerken"><span aria-hidden="true">✎</span></button>
+          <div class="player-identity">
+            <div class="player-avatar" aria-hidden="true">
+              <img id="player-photo" alt="" hidden>
+              <span id="player-initials"></span>
+            </div>
+            <div class="player-identity-text">
+              <p class="player-display-name" id="player-display-name"></p>
+              <p class="player-full-name" id="player-full-name" hidden></p>
+            </div>
+          </div>
+          <dl class="player-equipment">
+            <dt>Darts</dt>
+            <dd id="player-darts"></dd>
+          </dl>
+        </section>
+        <div class="hero">
+          <canvas id="board" width="880" height="880" aria-hidden="true"></canvas>
+          <div class="hero-copy">
+            <p class="eyebrow">THE DARTS FAMILY <span></span> DOUBLES</p>
+            <h1>Raak je<br><em>doubles.</em></h1>
+            <p class="hero-lead">Train de buitenring. Red je finish na een misser. Gooi uit als het telt.</p>
+            <button class="button primary" data-start="test">Doe de instaptest <span>36 darts</span></button>
+          </div>
         </div>
       </div>
       <aside class="overview home-overview" aria-labelledby="overview-title">

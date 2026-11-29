@@ -24,13 +24,12 @@ function screen(form, title, intro) {
   window.doublesLab.setAccount(null);
   trainingMenu.hidden = true;
   el("gate").hidden = false;
-  for (const id of ["access", "profile-form", "local-import", "card-details", "cloud-import", "settings-panel", "reset-progress-panel"]) el(id).hidden = id !== form;
+  for (const id of ["access", "profile-form", "local-import", "cloud-import", "settings-panel", "reset-progress-panel"]) el(id).hidden = id !== form;
   el("gate-title").textContent = title;
   el("gate-intro").textContent = intro;
-  el("gate").classList.toggle("show-player-card", form === "card-details");
   el("gate").classList.toggle("show-settings", form === "settings-panel");
   el("close-settings").hidden = form !== "settings-panel";
-  el("gate-settings").hidden = !auth.currentUser || form === "settings-panel" || form === "cloud-import" || form === "card-details" || form === "reset-progress-panel";
+  el("gate-settings").hidden = !auth.currentUser || form === "settings-panel" || form === "cloud-import" || (form === "profile-form" && !el("cancel-profile").hidden) || form === "reset-progress-panel";
   el("auth-retry").hidden = true;
   status("");
 }
@@ -84,7 +83,10 @@ async function profile(uid, fields) {
   await setDoc(ref, fields, { merge: true });
 }
 function card() {
-  screen("profile-form","Mijn spelerskaart","Vul je spelerskaart voor Trainings Lab in.");
+  const editing = Boolean(player?.firstName && player?.lastName);
+  el("cancel-profile").hidden = !editing;
+  screen("profile-form", editing ? "Spelerskaart bewerken" : "Mijn spelerskaart",
+    editing ? "" : "Vul je spelerskaart voor Trainings Lab in.");
   el("profile-form").reset();
   el("profile-photo-remove").hidden = !player?.photo;
   for (const key of ["firstName","lastName","nickname","darts"]) {
@@ -227,6 +229,7 @@ async function enter(epoch) {
   const store = progressStore;
   const data = await store.load();
   if (epoch !== generation) return;
+  renderPlayerCard();
   el("gate").hidden = true;
   trainingMenu.hidden = false;
   window.doublesLab.setAccount(store,data);
@@ -300,13 +303,12 @@ el("profile-form").onsubmit = async event => {
     if (epoch !== generation) return;
     const editing = Boolean(player?.firstName && player?.lastName);
     player = { ...player, ...fields };
-    if (editing) el("show-card").onclick();
+    if (editing) await returnToApp(el("edit-card"));
     else await next(epoch);
   } catch (error) { recovered(error,epoch); }
   finally { form.inert = false; }
 };
-el("show-card").onclick = () => {
-  screen("card-details", "Spelerskaart", "");
+function renderPlayerCard() {
   const names = [player.firstName, player.lastName].filter(Boolean);
   const fullName = names.join(" ");
   const displayName = player.nickname || player.name || fullName || "Speler";
@@ -317,22 +319,20 @@ el("show-card").onclick = () => {
   el("player-initials").textContent = (names.length ? names : [displayName])
     .map(name => Array.from(name.trim())[0] || "").join("").toLocaleUpperCase("nl-BE");
   const photo = el("player-photo");
-  photo.hidden = true;
-  el("player-initials").hidden = false;
-  photo.removeAttribute("src");
-  if (typeof player.photo === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(player.photo)) {
-    photo.src = player.photo;
-    if (photo.complete && photo.naturalWidth) {
-      photo.hidden = false;
-      el("player-initials").hidden = true;
-    }
-  }
-  el("gate-title").focus();
-};
-el("player-photo").onload = () => {
-  el("player-photo").hidden = false;
-  el("player-initials").hidden = true;
-};
+  const source = typeof player.photo === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(player.photo)
+    ? player.photo : "";
+  if (source && photo.getAttribute("src") !== source) photo.src = source;
+  if (!source) photo.removeAttribute("src");
+  updatePlayerPhoto();
+}
+function updatePlayerPhoto() {
+  const photo = el("player-photo");
+  const loaded = photo.hasAttribute("src") && photo.complete && photo.naturalWidth > 0;
+  photo.hidden = !loaded;
+  el("player-initials").hidden = loaded;
+}
+el("player-photo").onload = updatePlayerPhoto;
+el("player-photo").onerror = updatePlayerPhoto;
 el("edit-card").onclick = () => {
   card();
   el("profile-form").elements.firstName.focus();
@@ -424,11 +424,16 @@ el("cloud-import").onsubmit = async event => {
 };
 function returnToApp(focusTarget) {
   const epoch = generation;
-  enter(epoch).then(() => {
+  return enter(epoch).then(() => {
     if (epoch === generation) focusTarget?.focus();
   }).catch(error => recovered(error, epoch));
 }
-el("back-app").onclick = () => returnToApp(el("show-card"));
+el("cancel-profile").onclick = async () => {
+  const form = el("profile-form");
+  form.inert = true;
+  try { await returnToApp(el("edit-card")); }
+  finally { form.inert = false; }
+};
 el("import-yes").onclick = async () => {
   const epoch = generation;
   el("local-import").inert = true;
