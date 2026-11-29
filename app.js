@@ -470,6 +470,40 @@ function render501Setup() {
       '<label>Aantal legs <input name="legs" type="number" min="1" max="'+Solo501.maxLegs+'" value="3" step="1" inputmode="numeric" required></label>'}
       <button class="button primary" type="submit">Start 501</button></form></section>`;
 }
+function scorePad501(remaining) {
+  const quick = (scores, side) => `<div class="x01-quick x01-quick-${side}" role="group" aria-label="Snelscores ${side}">${scores.map(score =>
+    `<button type="button" class="button" data-x01-score="${score}" aria-label="${score} direct invoeren">${score}</button>`).join("")}</div>`;
+  const digits = [1,2,3,4,5,6,7,8,9,"clear",0,"back"];
+  return `<form id="turn-501" class="x01-entry">
+    <label class="x01-entry-score">Beurtscore
+      <input name="score" type="text" inputmode="none" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required>
+    </label>
+    <div class="x01-entry-grid">
+      ${quick([0,26,45,60],"links")}
+      <div class="x01-keypad" role="group" aria-label="Numeriek toetsenbord">${digits.map(key => {
+        const accessible = key === "clear" ? ' aria-label="Score wissen"' : key === "back" ? ' aria-label="Laatste cijfer wissen"' : "";
+        const label = key === "clear" ? "C" : key === "back" ? "⌫" : key;
+        return `<button type="button" class="button" data-x01-key="${key}"${accessible}>${label}</button>`;
+      }).join("")}</div>
+      ${quick([81,100,140,180],"rechts")}
+    </div>
+    <div class="x01-entry-actions"><button class="button primary" type="submit">Volgende</button>
+      ${remaining<=181 ? '<button class="button" type="submit" data-x01-bust formnovalidate>Bust</button>' : ""}
+    </div></form>`;
+}
+
+function edit501Score(input, key) {
+  if (key === "clear") {
+    input.value = "";
+    return;
+  }
+  if (key === "back") {
+    input.value = input.value.slice(0, -1);
+    return;
+  }
+  if (input.value.length < 3) input.value = (input.value + key).replace(/^0+(?=\d)/, "");
+}
+
 function render501Session(session) {
   const info=Solo501.inspect(session);
   const draft=turn501;
@@ -487,11 +521,8 @@ function render501Session(session) {
         `<button type="button" class="button" data-x01-used="${n}">${n} ${n===1?"pijl":"pijlen"}</button>`).join("")}</div>` : attempts)+
       '<button class="quiet" type="button" data-x01-revise>Invoer wijzigen</button>';
   } else {
-    form=`<form id="turn-501" class="x01-form"><label>Beurtscore <input name="score" type="number" min="0" max="180" inputmode="numeric" required></label>
-      <button class="button primary" type="submit">Volgende</button>
-      ${info.remaining<=181 ? '<button class="button" type="submit" data-x01-bust formnovalidate>Bust</button>' : ""}</form>
-      <div class="x01-quick" aria-label="Snel invoeren">${[0,26,45,60,100,140,180].map(score=>
-        `<button type="button" class="button" data-x01-score="${score}">${score}</button>`).join("")}</div>`;
+    form=scorePad501(info.remaining);
+
   }
   play.innerHTML=intro(Solo501.mode,session.measurement?"501-meting · week "+session.measurement.week:"Solo · double-out",session.measurement)+
     `<section class="panel">${progress}${form}<p id="error-501" role="alert" class="hint"></p>
@@ -977,7 +1008,7 @@ document.addEventListener("submit", (event) => {
       return start501(measurement?3:form.elements.legs.valueAsNumber,measurement);
     }
     if (form.id==="turn-501") {
-      return enter501Score(session,form.elements.score.valueAsNumber,event.submitter?.hasAttribute("data-x01-bust"));
+      return enter501Score(session,form.elements.score.value === "" ? NaN : Number(form.elements.score.value),event.submitter?.hasAttribute("data-x01-bust"));
     }
     if (!session || !turn501 || form.elements.doubles.value==="") return;
     const next=Solo501.commit(session,turn501.choice,turn501.used??3,Number(form.elements.doubles.value));
@@ -1041,6 +1072,11 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (session?.mode===Solo501.mode && !saving) {
+    if (button.hasAttribute("data-x01-key")) {
+      edit501Score(play.querySelector('[name="score"]'), button.dataset.x01Key);
+      play.querySelector("#error-501").textContent = "";
+      return;
+    }
     if (button.hasAttribute("data-x01-score")) return enter501Score(session,Number(button.dataset.x01Score),false);
     if (turn501 && button.hasAttribute("data-x01-used")) {
       turn501.used=Number(button.dataset.x01Used);
