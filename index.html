@@ -10,10 +10,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=mijn-trajecten">
-  <script defer src="./training.js?v=eigen-oefeningen"></script>
-  <script defer src="./personal.js?v=trajectadviseur"></script>
-  <script defer src="./app.js?v=mijn-trajecten"></script>
+  <link rel="stylesheet" href="./styles.css?v=singles-bull">
+  <script defer src="./target-drills.js?v=singles-bull"></script>
+  <script defer src="./training.js?v=singles-bull"></script>
+  <script defer src="./personal.js?v=singles-bull"></script>
+  <script defer src="./app.js?v=singles-bull"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
@@ -142,6 +143,8 @@ TDF Trainings Lab</h1>
             <ul class="app-menu-categories" aria-label="Trainingscategorieën">
               <li><a href="#trainingen/doubles" data-nav="trainingen/doubles">Doubles</a></li>
               <li><a href="#trainingen/scorend-vermogen" data-nav="trainingen/scorend-vermogen">Scorend vermogen</a></li>
+              <li><a href="#trainingen/singles" data-nav="trainingen/singles">Singles</a></li>
+              <li><a href="#trainingen/bull" data-nav="trainingen/bull">Bull</a></li>
               <li><a href="#trainingen/mijn-trajecten" data-nav="trainingen/mijn-trajecten">Mijn trajecten</a></li>
             </ul>
             <a href="#voortgang" data-nav="voortgang">Mijn voortgang</a>
@@ -180,6 +183,14 @@ TDF Trainings Lab</h1>
           <strong>Scorend vermogen</strong>
           <span>Train je precisie en verhoog je scores.</span>
         </a>
+        <a class="category-link" href="#trainingen/singles">
+          <strong>Singles</strong>
+          <span>Raak de juiste single en bouw je finish op.</span>
+        </a>
+        <a class="category-link" href="#trainingen/bull">
+          <strong>Bull</strong>
+          <span>Train buitenbull, bull en checkouts op 50.</span>
+        </a>
         <a class="category-link" href="#trainingen/mijn-trajecten">
           <strong>Mijn trajecten</strong>
           <span>Maak eigen oefeningen en plan je vooruitgang.</span>
@@ -199,6 +210,16 @@ TDF Trainings Lab</h1>
         <h1 id="scoring-title">Scorend vermogen</h1>
       </header>
       <div id="scoring-cards" class="training-cards"></div>
+    </section>
+    <section id="singles-page" class="inner-view category-page" aria-labelledby="singles-title" hidden>
+      <a class="back-link" href="#trainingen">Naar trainingen</a>
+      <header class="section-heading"><h1 id="singles-title">Singles</h1></header>
+      <div class="training-cards"></div>
+    </section>
+    <section id="bull-page" class="inner-view category-page" aria-labelledby="bull-title" hidden>
+      <a class="back-link" href="#trainingen">Naar trainingen</a>
+      <header class="section-heading"><h1 id="bull-title">Bull</h1></header>
+      <div class="training-cards"></div>
     </section>
     <section id="personal-page" class="inner-view" aria-labelledby="personal-title" hidden>
       <a class="back-link" id="personal-back" href="#trainingen">Naar trainingen</a>

@@ -12,7 +12,7 @@ const PersonalTraining = (() => {
   const integer = (value, min, max) => Number.isInteger(Number(value)) && String(value).trim() !== "" &&
     Number(value) >= min && Number(value) <= max;
   const available = ["bingo","rescue","sprint","wissel","leg","koudedoubles",
-    "groepering","blokkade","scorerace","burenlek","scoringsvloer","scorecontract"];
+    "groepering","blokkade","scorerace","burenlek","scoringsvloer","scorecontract", ...TargetDrills.keys("singles"), ...TargetDrills.keys("bull")];
   const segment = /^(?:[SDT](?:[1-9]|1\d|20)|25|BULL)$/;
   const label = value => value === "BULL" ? "Bull (50)" : value === "25" ? "Buitenbull (25)" : value;
   const localDay = (date = new Date()) => {
@@ -126,6 +126,24 @@ const PersonalTraining = (() => {
 
   const advisorLevels = { start: "Start", groei: "Groei", uitdaging: "Uitdaging" };
   const advisorGoals = {
+    singles: {
+      label: "Gerichter singles raken",
+      plans: {
+        start: ["singleroute", "singleswitch", "routekraker", "burenlek"],
+        groei: ["singleswitch", "singleroute", "routekraker", "burenlek"],
+        uitdaging: ["routekraker", "singleswitch", "singleroute", "burenlek"]
+      },
+      reason: "Je traint welke single je dubbel klaarzet, het wisselen van vak en het herstellen van een afwijkende route."
+    },
+    bull: {
+      label: "Gerichter trainen op bull en buitenbull",
+      plans: {
+        start: ["bullcontrole", "bullwissel", "bullkans", "singleroute"],
+        groei: ["bullwissel", "bullcontrole", "bullkans", "singleroute"],
+        uitdaging: ["bullkans", "bullwissel", "bullcontrole", "routekraker"]
+      },
+      reason: "Je meet 25 en 50 apart, oefent de wissel tussen de zones en gebruikt de bull als eindpijl."
+    },
     doubles: {
       label: "Meer dubbels raken",
       plans: {

@@ -32,12 +32,16 @@ const historyPage = document.querySelector("#history");
 const trainingsPage = document.querySelector("#trainings-page");
 const doublesPage = document.querySelector("#doubles-page");
 const scoringPage = document.querySelector("#scoring-page");
+const singlesPage = document.querySelector("#singles-page");
+const bullPage = document.querySelector("#bull-page");
 const personalPage = document.querySelector("#personal-page");
 const pages = new Map([
   ["start", home],
   ["trainingen", trainingsPage],
   ["trainingen/doubles", doublesPage],
   ["trainingen/scorend-vermogen", scoringPage],
+  ["trainingen/singles", singlesPage],
+  ["trainingen/bull", bullPage],
   [PersonalTraining.path.slice(1), personalPage],
   ["voortgang", historyPage],
 ]);
@@ -150,6 +154,8 @@ function trainingLink(mode) {
 }
 
 function scoreText(record) {
+  if (TargetDrills.finishes.has(record.mode)) return `${record.points}/${record.rounds * 2} spelpunten`;
+  if (TargetDrills.category(record.mode)) return `${record.hits}/${record.rounds} raak · ${rate(record.hits, record.rounds)}`;
   switch (record.mode) {
     case "wissel": return `${record.hits}/36 doubles`;
     case "leg": return `${record.hits}/10 legs gewonnen`;
@@ -210,8 +216,42 @@ function rate(hits, count) {
   return count ? percentFormat.format(hits / count) : "—";
 }
 
+function targetDrillDetails(records, mode, label) {
+  const rows = {};
+  for (const record of records) for (const [key, source] of Object.entries(record.drillRows)) {
+    const row = rows[key] ??= { attempts: 0, hits: 0, actual: {} };
+    row.attempts += source.attempts;
+    row.hits += source.hits;
+    for (const [dart, count] of Object.entries(source.actual)) row.actual[dart] = (row.actual[dart] ?? 0) + count;
+  }
+  const bull = TargetDrills.bullPicker.has(mode);
+  const actual = bull || mode === "singleroute";
+  const game = TargetDrills.finishes.has(mode);
+  const full = records.reduce((total, record) => total + record.full, 0);
+  const rounds = records.reduce((total, record) => total + record.rounds, 0);
+  const wins = records.reduce((total, record) => total + record.hits, 0);
+  let summary = "";
+  if (game) summary = `<p>Uitgegooid: ${wins}/${rounds} · ${rate(wins, rounds)}</p>`;
+  if (mode === "singleswitch" || mode === "bullwissel") summary = `<p>Volledige reeksen: ${full}/${rounds / 3}</p>`;
+  const actualText = (key, counts) => {
+    if (bull) return ["25", "Bull", "0"].map(dart => `${TargetDrills.display(dart)}: ${counts[dart] ?? 0}`).join(" · ");
+    const neighbors = Training.adjacent[Number(key.slice(1))];
+    return Object.entries(counts).filter(([dart]) => dart !== key)
+      .sort((left, right) => right[1] - left[1])
+      .map(([dart, count]) => `${TargetDrills.display(dart)}: ${count}${/^[SDT]/.test(dart) && neighbors.includes(Number(dart.slice(1))) ? " (buurvak)" : ""}`)
+      .join(" · ") || "—";
+  };
+  return summary + `<div class="stats-table drill-stats"><table aria-label="${label}"><thead><tr>
+    <th scope="col">${mode === "singleswitch" ? "Doel of wissel" : game ? "Einddoel" : "Doel"}</th><th scope="col">${game ? "Finishes" : "Raak"}</th>
+    ${actual ? '<th scope="col">' + (bull ? "Waar geland" : "Missers") + '</th>' : ""}</tr></thead><tbody>
+    ${Object.entries(rows).map(([key, row]) => `<tr><th scope="row">${TargetDrills.display(key)}</th>
+      <td>${row.hits}/${row.attempts} · ${rate(row.hits, row.attempts)}</td>
+      ${actual ? `<td>${actualText(key, row.actual)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+}
+
 function scoreDetails(records, mode, label) {
   if (!records.length) return "";
+  if (TargetDrills.category(mode)) return targetDrillDetails(records, mode, label);
   if (isScoring(mode)) {
     const visits = records.reduce((total, record) => total + record.visits, 0);
     const points = records.reduce((total, record) => total + record.score, 0);
@@ -341,6 +381,8 @@ function renderHistory() {
 
 function trainingReturnLink(mode) {
   if (mode === "test") return "#start";
+  const category = TargetDrills.category(mode);
+  if (category) return "#trainingen/" + category;
   return isScoring(mode) ? "#trainingen/scorend-vermogen" : "#trainingen/doubles";
 }
 
@@ -350,6 +392,7 @@ function intro(mode, subtitle) {
 }
 
 function levelSummary(mode, id, level) {
+  if (TargetDrills.category(mode)) return TargetDrills.levelText(mode, id);
   const scoring = Training.scoringLevels[id];
   if (mode === "burenlek") return `${id === "uitdaging" ? "Triples " : "Nummers "}${scoring.neighbors.join(" · ")}`;
   if (mode === "scoringsvloer") return `Vloerdoel ${scoring.floor} punten`;
@@ -367,7 +410,7 @@ function levelSummary(mode, id, level) {
 }
 
 function renderSetup(mode) {
-  const suggested = isScoring(mode) ? "start" : (lastTest()?.recommendation ?? "start");
+  const suggested = isScoring(mode) || TargetDrills.category(mode) ? "start" : (lastTest()?.recommendation ?? "start");
   const resume = sessionInProgress(mode);
   if (mode === "test") {
     play.innerHTML = intro(mode) + `<section class="panel"><h2>36 darts op zes doubles</h2>
@@ -413,6 +456,13 @@ function currentDarts(darts, limit) {
 function lastEntry(session) {
   const last = session.attempts.at(-1);
   if (!last) return "";
+  if (TargetDrills.finishes.has(session.mode)) {
+    const outcome = { finish: last.points + " spelpunten", bust: "ongeldige checkout", "wrong-route": "verplichte finish niet meer mogelijk", miss: "niet uitgegooid" };
+    return `Laatste poging ${last.target} · ${outcome[last.outcome]} · ${last.darts.join(" · ")}`;
+  }
+  if (TargetDrills.category(session.mode)) {
+    return `Laatste pijl: ${TargetDrills.display(last.darts[0])} · ${last.hit ? "raak" : "mis"} · doel ${TargetDrills.display(last.target)}`;
+  }
   if (isScoring(session.mode)) {
     if (session.mode === "scorecontract") return `Laatste beurt ${last.points} punten · ${last.earned} spelpunten`;
     const outcome = session.mode === "scoreladder" ? (last.hit ? " · doel gehaald" : " · doel gemist") : "";
@@ -469,6 +519,24 @@ function visitScoreForm(selected = true) {
   </form>`;
 }
 
+function targetDrillControls(mode, info) {
+  const game = TargetDrills.finishes.has(mode);
+  const bull = TargetDrills.bullPicker.has(mode);
+  const picker = bull ? `<div class="button-row" role="group" aria-label="Geraakte zone">${["25", "Bull", "0"].map(dart =>
+    `<button class="button" type="button" data-dart="${dart}">${TargetDrills.display(dart)}</button>`).join("")}</div>` : dartPicker();
+  const progress = meter(`${game ? "Poging" : "Pijl"} ${info.count + 1} van ${info.max}`,
+    game ? `${info.points} spelpunten` : `${info.hits} raak`, info.count, info.max);
+  const hint = info.routeHint ? `<p class="hint">Routehint: ${info.routeHint}</p>` : "";
+  if (game) return progress + `<p class="target">${info.remaining} over</p>
+    <p>Verplichte eindpijl: <strong>${TargetDrills.display(info.finish)}</strong></p>` + hint +
+    currentDarts(info.pending, 3) + picker;
+  if (mode === "singleroute") return progress + `<p class="target">${info.start} → ${info.finish}</p>
+    <p>Welke single laat deze dubbel over? Registreer het geraakte vak.</p>` + hint + picker;
+  const pattern = info.pattern ? `<p>Beurt ${Math.floor(info.count / 3) + 1} · ${info.pattern.map(dart =>
+    dart === "Bull" ? "50" : dart).join(" → ")}</p>` : "";
+  return progress + pattern + `<p class="target">${TargetDrills.display(info.target)}</p>` + picker;
+}
+
 function renderSession(session) {
   const info = Training.inspect(session);
   const { mode, level } = session;
@@ -478,7 +546,8 @@ function renderSession(session) {
     return;
   }
   let controls;
-  switch (mode) {
+  if (TargetDrills.category(mode)) controls = targetDrillControls(mode, info);
+  else switch (mode) {
     case "burenlek":
       controls = meter(`Beurt ${info.count + 1} van ${info.max}`, `Dart ${info.pending.length + 1} van 3`, info.count, info.max) +
         `<p class="target">${level === "uitdaging" ? "T" : ""}${info.target}</p><p>Directe buurvakken: ${info.neighbors.join(" en ")}.</p>` +
@@ -640,6 +709,7 @@ function renderResult(record) {
       break;
     }
   }
+  detail ??= "";
   play.innerHTML = intro(record.mode, "Sessie afgerond") + `<section class="panel">
     <h2>Je resultaat</h2><p class="result-number">${scoreText(record)}</p>${detail}
     ${record.mode !== "test" ? scoreDetails([record], record.mode, "Resultaat van deze sessie") : ""}
@@ -678,6 +748,10 @@ function route({ setup = false, focus = true } = {}) {
   }
   if (view === scoringPage) {
     document.querySelector("#scoring-cards").innerHTML = activityCards([...scoringModes, ...previousScoringModes.filter(sessionInProgress)]);
+  }
+  if (view === singlesPage || view === bullPage) {
+    const group = view === singlesPage ? "singles" : "bull";
+    view.querySelector(".training-cards").innerHTML = activityCards(TargetDrills.keys(group));
   }
   if (view === play) {
     if (!setup && sessionInProgress(mode)) renderSession(data.sessions[mode]);
@@ -741,6 +815,8 @@ async function updateSession(next, control, message) {
     : next.mode === "scorerace" ? `${message} Stand ${info.score} tegen ${info.rival}.`
       : Training.isVisitScore(next.mode) ? message
       : isScoring(next.mode) ? `${message} ${info.visitPoints} punten in de huidige beurt.`
+      : TargetDrills.finishes.has(next.mode) ? `${message} ${info.remaining} over.`
+      : TargetDrills.category(next.mode) ? message
       : isCheckout(next.mode) ? `${message} ${info.visit.remaining} over.`
       : `${message} Volgend doel ${doubleLabel(info.target)}.`;
   const nextControl = play.querySelector(control);

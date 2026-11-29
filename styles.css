@@ -454,3 +454,16 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 #personal-status { margin: .75rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; }
 #personal-content > .text-link + p { margin-top: .85rem; }
 #personal-content .personal-actions + .hint { margin-top: .75rem; }
+
+.drill-stats td { white-space: normal; }
+.drill-stats th { min-width: 5.25rem; }
+.card-icon.singleroute i::before,
+.card-icon.singleswitch i::before,
+.card-icon.routekraker i::before { content: "⇄"; font-size: 1.45rem; font-weight: 800; }
+.card-icon.bullcontrole i, .card-icon.bullwissel i, .card-icon.bullkans i {
+  width: 19px; height: 19px; border: 1.5px solid; border-radius: 50%;
+}
+.card-icon.bullcontrole i::before, .card-icon.bullwissel i::before, .card-icon.bullkans i::before {
+  content: ""; position: absolute; inset: 5px; background: currentColor; border-radius: 50%;
+}
+.card-icon.routekraker, .card-icon.bullkans { background: var(--red-wash); color: var(--red-light); }

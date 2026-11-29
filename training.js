@@ -1,6 +1,7 @@
 "use strict";
 
 const Training = (() => {
+  const drills = typeof module === "undefined" ? TargetDrills : require("./target-drills.js");
   const doubles = [20, 16, 12, 10, 8, 4];
   const levels = {
     start: { label: "Start", bingo: [20, 16, 8], rescue: [16, 20, 8], sprint: [32, 40], scoreblokken: [20, 19, 18], scorewissel: [20, 19, 18], scoreladder: [30, 45, 60, 75] },
@@ -129,6 +130,7 @@ const Training = (() => {
       goal: "Gooi zes darts per double, in twee beurten van drie. Registreer elke dart, ook als je het doel eerder al raakte.",
     },
   };
+  Object.assign(modes, drills.definitions);
   const isMode = (mode) => Object.hasOwn(modes, mode);
   const isLevel = (level) => Object.hasOwn(levels, level);
   const recommend = (hits) => hits >= 12 ? "uitdaging" : hits >= 6 ? "groei" : "start";
@@ -214,7 +216,10 @@ const Training = (() => {
     groei: { floor: 55, contracts: [45, 70, 95], neighbors: [20, 19, 18], cold: [20, 8, 18, 16, 10, 12] },
     uitdaging: { floor: 75, contracts: [60, 95, 125], neighbors: [20, 19, 18], cold: [25, 7, 16, 3, 20, 11] },
   };
-  const adjacent = { 20: [5, 1], 19: [7, 3], 18: [1, 4] };
+  const boardOrder = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+  const adjacent = Object.fromEntries(boardOrder.map((number, index) => [
+    number, [boardOrder[(index + 19) % 20], boardOrder[(index + 1) % 20]]
+  ]));
   const isVisitScore = mode => ["scorerace", "scoringsvloer", "scorecontract"].includes(mode);
 
   function enterVisitScore(session, score) {
@@ -270,6 +275,7 @@ const Training = (() => {
   }
 
   function inspect(session) {
+    if (drills.category(session.mode)) return drills.inspect(session, dartScores);
     if (isScoring(session.mode)) return inspectScoring(session);
     const { mode, level, attempts } = session;
     const { count, hits, targets: targetStats } = tally(attempts);
@@ -349,6 +355,7 @@ const Training = (() => {
   }
 
   function scoreDart(session, dart) {
+    if (drills.category(session.mode)) return drills.score(session, dart, dartScores);
     if (isVisitScore(session.mode)) return session;
     if ((!isCheckout(session.mode) && !isScoring(session.mode)) || !(Object.hasOwn(dartScores, dart) || (session.mode === "groepering" && dart === "Kleine S20"))) return session;
     const info = inspect(session);
@@ -415,6 +422,7 @@ const Training = (() => {
   function result(session, date) {
     const info = inspect(session);
     if (!info.done) return null;
+    if (drills.category(session.mode)) return drills.result(session, info, date);
     if (isScoring(session.mode)) {
       const { hits, targets } = session.mode === "scorerace" ? { hits: 0, targets: {} } : tally(session.attempts);
       const visits = session.attempts.length;
