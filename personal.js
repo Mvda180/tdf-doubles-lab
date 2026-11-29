@@ -81,6 +81,12 @@ const PersonalTraining = (() => {
     for (const record of progress.personal.result) {
       if (plan.choices.includes("own:" + record.exercise)) dates.add(localDay(record.date));
     }
+    if (plan.advice?.measureInSession) {
+      for (const measure of progress.personal.measure) {
+        if (measure.plan === plan.id && measure.start === plan.start && measure.week === weekOf(plan, measure.date) &&
+            (plan.frequency > 1 || measure.week % 2 === 1)) dates.add(localDay(measure.date));
+      }
+    }
     const days = Array(plan.weeks).fill(0);
     for (const date of dates) {
       const week = Math.floor((dayIndex(date) - dayIndex(plan.start)) / 7);
@@ -166,22 +172,27 @@ const PersonalTraining = (() => {
       label: "Mijn 501-gemiddelde verhogen",
       plans: {
         start: ["groepering", "koudedoubles", "scoringsvloer", "rescue"],
-        groei: ["scoringsvloer", "wissel", "burenlek", "sprint"],
+        groei: ["scoringsvloer", "koudedoubles", "burenlek", "sprint"],
         uitdaging: ["blokkade", "leg", "scoringsvloer", "sprint"]
       },
-      reason: "Je combineert scoren en uitgooien. Vergelijk elke week drie uitgespeelde 501-legs om je gemiddelde op te volgen."
+      reason: "Je combineert scoren en uitgooien. Vergelijk metingen van drie uitgespeelde 501-legs om je gemiddelde op te volgen."
     }
   };
-  const defaultAdvisor = { goal: "average", level: "groei", frequency: 3, weeks: 6, minutes: 25, baseline: "", target: "" };
+  const sessionBudgets = {
+    15: { warmup: 2, finish: 1, maxBlocks: 1 },
+    30: { warmup: 4, finish: 2, maxBlocks: 2 },
+    60: { warmup: 6, finish: 4, maxBlocks: 4 }
+  };
+  const trainingMinutes = { bingo: 6, rescue: 6, singleroute: 6, wissel: 12, blokkade: 12 };
+  const defaultAdvisor = { goal: "average", level: "groei", frequency: 3, weeks: 6, minutes: 30, baseline: "", target: "", measureInSession: false };
 
   function advise(settings) {
     const goal = Object.hasOwn(advisorGoals, settings.goal) ? advisorGoals[settings.goal] : null;
     if (!goal || !Object.hasOwn(advisorLevels, settings.level)) throw Error("Kies een doel en een niveau.");
-    if (!integer(settings.frequency, 1, 7) || !integer(settings.weeks, 1, 26) || ![15, 25, 40].includes(settings.minutes)) {
+    if (!integer(settings.frequency, 1, 7) || !integer(settings.weeks, 1, 26) || !Object.hasOwn(sessionBudgets, settings.minutes)) {
       throw Error("Kies een geldige looptijd, trainingsfrequentie en beschikbare tijd.");
     }
     const { frequency, weeks, minutes, level } = settings;
-    const count = minutes === 15 ? 2 : minutes === 25 ? 3 : 4;
     let baseline = null;
     let target = null;
     if (settings.goal === "average") {
@@ -199,8 +210,54 @@ const PersonalTraining = (() => {
     const title = baseline !== null && target !== null
       ? "Van " + number.format(baseline) + " naar " + number.format(target) + " gemiddeld" : goal.label;
     return { title, goal: goal.label, start: localDay(), weeks, frequency, baseline, target,
-      choices: goal.plans[level].slice(0, count).map(id => "tdf:" + id),
-      advice: { level, minutes, reason: goal.reason } };
+      choices: goal.plans[level].map(id => "tdf:" + id),
+      advice: { level, minutes, reason: goal.reason, goal: settings.goal,
+        measureInSession: settings.goal === "average" && minutes === 60 && settings.measureInSession } };
+  }
+
+  function sessionSchedule(plan, week) {
+    const { minutes, measureInSession } = plan.advice;
+    const budget = sessionBudgets[minutes];
+    const availableMinutes = minutes - budget.warmup - budget.finish;
+    const modes = plan.choices.filter(choice => choice.startsWith("tdf:")).map(choice => choice.slice(4));
+    return Array.from({ length: plan.frequency }, (_, day) => {
+      if (measureInSession && minutes === 60 && day === plan.frequency - 1 && (plan.frequency > 1 || week % 2 === 1)) {
+        return { measure: true, blocks: [], spare: 0 };
+      }
+      const offset = ((week - 1) * plan.frequency + day) % modes.length;
+      const ordered = [...modes.slice(offset), ...modes.slice(0, offset)];
+      const blocks = [];
+      let spare = availableMinutes;
+      for (const mode of ordered) {
+        if (blocks.length === budget.maxBlocks) break;
+        const duration = trainingMinutes[mode] ?? 10;
+        if (duration > spare) continue;
+        blocks.push({ mode, duration });
+        spare -= duration;
+      }
+      return { measure: false, blocks, spare };
+    });
+  }
+
+  function scheduleMarkup(plan, week, preview = false) {
+    const { advice } = plan;
+    if (!advice?.goal || !Object.hasOwn(sessionBudgets, advice.minutes)) return "";
+    const budget = sessionBudgets[advice.minutes];
+    const availableMinutes = advice.minutes - budget.warmup - budget.finish;
+    if (!plan.choices.some(choice => choice.startsWith("tdf:"))) return "";
+    const sessions = sessionSchedule(plan, week).map(({ measure, blocks, spare }, index) => {
+      const content = measure
+        ? '<li>Max. ' + availableMinutes + ' min · drie volledige 501-legs met double-out. Vul het aantal pijlen in bij 501-meting zodra de drie legs af zijn.</li>'
+        : blocks.map(({ mode, duration }) => '<li>' + duration + ' min · ' + (preview
+          ? html(Training.modes[mode].title)
+          : link('#speel/' + mode, Training.modes[mode].title, 'text-link')) + '</li>').join('') +
+          (spare ? '<li>' + spare + ' min speling</li>' : '');
+      return '<li><strong>Sessie ' + (index + 1) + '</strong><ul><li>' + budget.warmup + ' min inspelen</li>' +
+        content + '<li>' + budget.finish + ' min afronden</li></ul></li>';
+    });
+    return '<section class="panel"><h2>Planning voor week ' + week + '</h2><p class="hint">Speel de oefeningen op niveau ' +
+      html(advisorLevels[advice.level]) + '. Pas de volgorde aan als dat beter uitkomt. De tijden zijn schattingen.</p><ol>' +
+      sessions.join('') + '</ol></section>';
   }
 
   function advisorForm(values) {
@@ -213,11 +270,15 @@ const PersonalTraining = (() => {
       select("level", "Welk niveau past bij jou?", advisorLevels, values.level) +
       '<div class="personal-fields">' + inputInt("frequency", "Trainingsdagen per week", values.frequency, 1, 7) +
       inputInt("weeks", "Aantal weken", values.weeks, 1, 26) +
-      select("minutes", "Tijd per trainingsdag", { 15: "15 minuten", 25: "25 minuten", 40: "40 minuten" }, values.minutes) + '</div>' +
+      select("minutes", "Tijd per trainingsdag", Object.fromEntries(Object.keys(sessionBudgets).map(minutes => [minutes, minutes + " minuten"])), values.minutes) + '</div>' +
       '<fieldset class="personal-options" data-advisor-average' + (values.goal === "average" ? '' : ' hidden disabled') +
       '><legend>501-gemiddelde (optioneel)</legend><div class="personal-fields">' +
       field("baseline", "Huidig gemiddelde", "number", values.baseline, 'min="0.1" max="167" step="0.1"') +
       field("target", "Doelgemiddelde", "number", values.target, 'min="0.1" max="167" step="0.1"') + '</div></fieldset>' +
+      '<fieldset class="personal-options" data-advisor-measure' + (values.goal === "average" && values.minutes === 60 ? '' : ' hidden disabled') +
+      '><legend>501-meting binnen je sessie</legend><label class="personal-choice"><input type="checkbox" name="measureInSession"' +
+      (values.measureInSession ? ' checked' : '') + '> Plan drie 501-legs als hoofdblok</label>' +
+      '<p class="hint">De meting vervangt je laatste sessie van de week. Bij één sessie per week wissel je meting en training af.</p></fieldset>' +
       '<button class="button primary" type="submit">Maak een voorstel</button></form>';
   }
 
@@ -231,7 +292,7 @@ const PersonalTraining = (() => {
   function planForm(plan, exercises, preset, proposal) {
     const blank = preset ? { title: "Van 50 naar 70 gemiddeld", goal: "Mijn 501-gemiddelde verhogen van 50 naar 70.",
       start: localDay(), weeks: 8, frequency: 3, baseline: 50, target: 70,
-      choices: ["tdf:burenlek", "tdf:scoringsvloer", "tdf:koudedoubles"] } : {
+      choices: advisorGoals.average.plans.groei.map(id => "tdf:" + id) } : {
       start: localDay(), weeks: 4, frequency: 3, choices: []
     };
     const values = plan ?? proposal ?? blank;
@@ -267,8 +328,10 @@ const PersonalTraining = (() => {
     });
     const info = '<div class="personal-meta">' + plan.weeks + ' weken · ' + plan.frequency + ' trainingsdagen per week</div>';
     return '<p>' + html(plan.goal) + '</p>' + info + (plan.advice ? adviceSummary(plan.advice) : '') +
+      scheduleMarkup(plan, Math.max(1, Math.min(current, plan.weeks))) +
       '<section class="panel"><h2>Mijn oefeningen</h2><div class="personal-actions">' +
-      exercises.join("") + '</div><p class="hint">Een trainingsdag telt zodra je minstens één oefening uit dit traject afrondt.</p></section>' +
+      exercises.join("") + '</div><p class="hint">Een trainingsdag telt zodra je minstens één oefening uit dit traject afrondt' +
+      (plan.advice?.measureInSession ? ' of een geplande 501-meting op die dag bewaart.' : '.') + '</p></section>' +
       '<section class="panel"><h2>Weekoverzicht</h2><div class="stats-table"><table><thead><tr><th scope="col">Week</th><th scope="col">Trainingsdagen</th>' +
       '<th scope="col">501-gemiddelde</th></tr></thead><tbody>' + days.map((count, index) => {
         const week = index + 1;
@@ -366,7 +429,7 @@ const PersonalTraining = (() => {
       } else if (view === "trajectvoorstel" && proposal) {
         title.textContent = "Jouw trajectvoorstel";
         body.innerHTML = link(href("trajectadviseur"), "Keuzes aanpassen", "text-link") +
-          adviceSummary(proposal.advice) + '<p>Pas de oefeningen of weekplanning aan en bewaar daarna je traject.</p>' +
+          adviceSummary(proposal.advice) + scheduleMarkup(proposal, 1, true) + '<p>Pas de oefeningen of weekplanning aan en bewaar daarna je traject.</p>' +
           planForm(null, personal.exercise, false, proposal);
       } else if (view === "training" && selected) {
         title.textContent = selected.title;
@@ -408,9 +471,13 @@ const PersonalTraining = (() => {
     }
     root.addEventListener("change", event => {
       const control = event.target;
-      if (control.name !== "goal" || control.form?.dataset.form !== "advisor") return;
-      const group = control.form.querySelector("[data-advisor-average]");
-      group.hidden = group.disabled = control.value !== "average";
+      const form = control.form;
+      if (form?.dataset.form !== "advisor" || !["goal", "minutes"].includes(control.name)) return;
+      const average = form.elements.goal.value === "average";
+      const group = form.querySelector("[data-advisor-average]");
+      const measure = form.querySelector("[data-advisor-measure]");
+      group.hidden = group.disabled = !average;
+      measure.hidden = measure.disabled = !average || form.elements.minutes.value !== "60";
     });
     root.addEventListener("submit", event => {
       event.preventDefault();
@@ -421,7 +488,7 @@ const PersonalTraining = (() => {
         if (form.dataset.form === "advisor" && page === "trajectadviseur") {
           const settings = { goal: values.get("goal"), level: values.get("level"), weeks: Number(values.get("weeks")),
             frequency: Number(values.get("frequency")), minutes: Number(values.get("minutes")),
-            baseline: values.get("baseline") ?? "", target: values.get("target") ?? "" };
+            baseline: values.get("baseline") ?? "", target: values.get("target") ?? "", measureInSession: values.has("measureInSession") };
           advisorInputs = settings;
           proposal = advise(settings);
           location.hash = href("trajectvoorstel");
@@ -432,8 +499,15 @@ const PersonalTraining = (() => {
           const previous = selected;
           const parsed = kind === "exercise" ? parseExercise(values) : parsePlan(values, getProgress().personal.exercise);
           const entry = { ...parsed, id: previous?.id ?? crypto.randomUUID(), revision: crypto.randomUUID() };
-          if (kind === "plan" && page === "trajectvoorstel" && proposal) entry.advice = proposal.advice;
-          if (kind === "plan" && previous?.advice) entry.advice = previous.advice;
+          if (kind === "plan") {
+            const suggested = page === "nieuw-traject-50-70" ? advise(defaultAdvisor) :
+              page === "trajectvoorstel" ? proposal : previous;
+            if (suggested?.advice) entry.advice = suggested.advice;
+            if (entry.advice?.goal) {
+              entry.choices = [...suggested.choices.filter(choice => parsed.choices.includes(choice)),
+                ...parsed.choices.filter(choice => !suggested.choices.includes(choice))];
+            }
+          }
           persist(kind, entry, previous, () => {
             if (page === "trajectvoorstel") proposal = null;
             location.hash = href(kind === "exercise" ? "training" : "traject", entry.id);
