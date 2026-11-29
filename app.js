@@ -65,7 +65,7 @@ let saving = false;
 let turn501 = null;
 const personalView = PersonalTraining.mount(personalPage, () => data, savePersonal, message => {
   announcements.textContent = message;
-});
+}, confirmDiscard);
 async function savePersonal(kind, entry, previous) {
   const store = accountStore;
   if (!store) return false;
@@ -1018,10 +1018,23 @@ async function begin(mode, level, restart = false, slot = null) {
   document.querySelector("#play-title").focus({ preventScroll: true });
 }
 
+function confirmDiscard(message) {
+  const dialog = document.querySelector("#discard-dialog");
+  if (dialog.open) return Promise.resolve(false);
+  dialog.querySelector("#discard-message").textContent = message;
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "discard"), { once: true });
+  });
+}
+
 async function discardSession(session) {
   if (saving || Training.inspect(session).done) return;
-  const label = session.mode === "test" ? "de instaptest" : "deze training";
-  if (!window.confirm(`Wil je ${label} afbreken? Je invoer voor deze sessie komt niet in Mijn voortgang.`)) return;
+  const store = accountStore;
+  const label = session.mode === "test" ? "de instaptest" : "deze sessie";
+  if (!await confirmDiscard(`Wil je ${label} afbreken? Je resultaat wordt niet bewaard.`)) return;
+  if (accountStore !== store || routeMode() !== session.mode || data.sessions[session.mode] !== session) return;
   if (!await save(session, { discard: true })) return;
   if (routeMode() === session.mode) {
     history.replaceState(null, "", backFromExercise(session.mode, session.scheduleLink ?? session.measurement));

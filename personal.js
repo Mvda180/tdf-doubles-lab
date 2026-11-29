@@ -508,7 +508,7 @@ const PersonalTraining = (() => {
       '<section class="panel"><h2>Eigen trainingen</h2>' + cards(personal.exercise, "training", "Je hebt nog geen eigen training.") + '</section>';
   }
 
-  function mount(root, getProgress, save, announce) {
+  function mount(root, getProgress, save, announce, confirmDiscard) {
     const drafts = new Map();
     const status = root.querySelector("#personal-status");
     const title = root.querySelector("#personal-title");
@@ -672,7 +672,7 @@ const PersonalTraining = (() => {
         }
       } catch (error) { showError(error); }
     });
-    root.addEventListener("click", event => {
+    root.addEventListener("click", async event => {
       const action = event.target.closest("[data-own-action]")?.dataset.ownAction;
       if (!action || busy || page !== "training" || !selected) return;
       const key = draftKey();
@@ -686,7 +686,9 @@ const PersonalTraining = (() => {
       const session = drafts.get(key);
       if (!session) return;
       if (action === "discard") {
-        if (!window.confirm("Wil je deze sessie afbreken? Het resultaat wordt niet bewaard.")) return;
+        const source = hash;
+        if (!await confirmDiscard("Wil je deze sessie afbreken? Je resultaat wordt niet bewaard.")) return;
+        if (hash !== source || location.hash !== source || drafts.get(key) !== session) return;
         drafts.delete(key);
         render(hash);
         body.querySelector('[data-own-action="start"]').focus({ preventScroll: true });
