@@ -303,7 +303,7 @@ const PersonalTraining = (() => {
     }).join('');
     const check501 = session.measure501 ? '<li><strong>Vaste 501-meting</strong><p>Speel drie volledige legs. Hiervoor is maximaal ' +
       (session.minutes - session.warmup - session.finish) + ' minuten voorzien.</p>' + (preview || complete ? '' :
-      '<button type="button" class="button" data-schedule-measure="' + week.number + '">Naar 501-meting</button>') + '</li>' : '';
+      link(TrainingSchedule.measurementLink(plan,week.number),"Speel de 501-meting")) + '</li>' : '';
     const spare = session.measure501 ? 0 : session.minutes - session.warmup - session.finish -
       session.blocks.reduce((sum,block)=>sum+block.duration,0);
     return '<li><strong>' + html(header) + (complete ? ' · afgerond' : '') + '</strong><ul><li>' + session.warmup +
@@ -317,7 +317,7 @@ const PersonalTraining = (() => {
       const measure = week.measure501 && !week.sessions.some(session => session.measure501);
       return '<details class="schedule-week"' + (preview || week.number===current.number ? ' open' : '') + '><summary>Week ' +
         week.number + ' · ' + html(TrainingSchedule.phases[week.phase]) + '</summary>' +
-        (measure ? '<p>501-meting apart van je trainingen.' + (preview ? '' : ' <button type="button" class="button" data-schedule-measure="' + week.number + '">Naar 501-meting</button>') + '</p>' : '') +
+        (measure ? '<p>501-meting apart van je trainingen.' + (preview ? '' : ' ' + link(TrainingSchedule.measurementLink(plan,week.number),"Speel de 501-meting")) + '</p>' : '') +
         '<ol>' + week.sessions.map(session => plannedSession(plan,week,session,progress,preview)).join('') + '</ol></details>';
     }).join('');
     const dates = plan.schedule.weeks.filter(week=>week.measure501 || week.sessions.some(session=>session.blocks.some(block=>block.benchmark))).map(week=>week.number);
@@ -425,7 +425,7 @@ const PersonalTraining = (() => {
     const scheduled = TrainingSchedule.hasSchedule(plan);
     const days = scheduled ? plan.schedule.weeks.map(week => week.sessions.filter(session => TrainingSchedule.complete(plan,week,session,progress)).length) : planDays(plan, progress);
     const current = weekOf(plan, new Date());
-    const measures = personal.measure.filter(item => item.plan === plan.id);
+    const measures = TrainingSchedule.measurements(plan,progress);
     const measureFor = week => measures.find(item => item.week === week && item.start === plan.start);
     const latest = measures.filter(item => item.start === plan.start && item.week <= plan.weeks).sort((a, b) => b.week - a.week)[0];
     const options = days.map((_, index) => index + 1).filter(week => week <= current);
@@ -460,7 +460,7 @@ const PersonalTraining = (() => {
         '<label>Week<select name="week">' + options.map(week => '<option value="' + week + '"' +
           (week === options.at(-1) ? " selected" : "") + '>Week ' + week + (measureFor(week) ? " · meting bewaard" : "") + '</option>').join("") + '</select></label>' +
         '<div class="personal-fields">' + [1,2,3].map(leg => inputInt("leg" + leg, "Pijlen in leg " + leg, "", 9, 999)).join("") +
-        '</div><p class="hint">Een nieuwe meting voor dezelfde week vervangt de vorige.</p><button class="button primary" type="submit">501-meting bewaren</button></form>' :
+        '</div><p class="hint">Een nieuwe meting voor dezelfde week vervangt de vorige.</p><div class="personal-actions"><button class="button primary" type="submit">501-meting bewaren</button><button class="button" type="submit" formnovalidate data-play-measure>Speel 3 legs in de app</button></div></form>' :
         '<p class="hint">Je kunt een eerste meting toevoegen vanaf de startdatum.</p>') + '</section>';
   }
   function exerciseView(exercise, personal, session) {
@@ -646,6 +646,10 @@ const PersonalTraining = (() => {
         }
         if (form.dataset.form === "measure" && page === "traject" && selected) {
           const week = Number(values.get("week"));
+          if (event.submitter?.hasAttribute("data-play-measure")) {
+            location.hash = TrainingSchedule.measurementLink(selected,week);
+            return;
+          }
           const counts = [1, 2, 3].map(leg => Number(values.get("leg" + leg)));
           if (!integer(week, 1, Math.min(selected.weeks, weekOf(selected, new Date()))) ||
               counts.some(count => !integer(count, 9, 999))) throw Error("Kies een gestarte week en vul voor elke leg het aantal pijlen in (9 tot 999).");
@@ -669,15 +673,6 @@ const PersonalTraining = (() => {
       } catch (error) { showError(error); }
     });
     root.addEventListener("click", event => {
-      const measurement = event.target.closest("[data-schedule-measure]");
-      if (measurement) {
-        const form = body.querySelector('[data-form="measure"]');
-        if (form && [...form.elements.week.options].some(option => option.value === measurement.dataset.scheduleMeasure)) {
-          form.elements.week.value = measurement.dataset.scheduleMeasure;
-          body.querySelector("#plan-measurement-title").focus();
-        } else status.textContent = "Deze meting kun je invoeren zodra die week begonnen is.";
-        return;
-      }
       const action = event.target.closest("[data-own-action]")?.dataset.ownAction;
       if (!action || busy || page !== "training" || !selected) return;
       const key = draftKey();

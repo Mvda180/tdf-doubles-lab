@@ -62,6 +62,7 @@ let multiplier = "S";
 
 let accountStore = null;
 let saving = false;
+let turn501 = null;
 const personalView = PersonalTraining.mount(personalPage, () => data, savePersonal, message => {
   announcements.textContent = message;
 });
@@ -82,6 +83,7 @@ async function savePersonal(kind, entry, previous) {
 function setAccount(store, progress) {
   if (accountStore !== store) personalView.clear();
   accountStore = store;
+  turn501 = null;
   data = progress ?? { ...Training.readProgress(null), personal: PersonalTraining.empty() };
   historyFilter = levelFilter = "all";
   notice("");
@@ -163,6 +165,7 @@ function sameSlot(session, slot) {
 }
 
 function scoreText(record) {
+  if (record.mode === Solo501.mode) return `${record.legs.length} legs · ${average501(record)} gemiddeld`;
   if (TargetDrills.finishes.has(record.mode)) return `${record.points}/${record.rounds * 2} spelpunten`;
   if (TargetDrills.category(record.mode)) return `${record.hits}/${record.rounds} raak · ${rate(record.hits, record.rounds)}`;
   switch (record.mode) {
@@ -261,6 +264,7 @@ function targetDrillDetails(records, mode, label) {
 
 function scoreDetails(records, mode, label) {
   if (!records.length) return "";
+  if (mode === Solo501.mode) return stats501(records);
   if (TargetDrills.category(mode)) return targetDrillDetails(records, mode, label);
   if (isScoring(mode)) {
     const visits = records.reduce((total, record) => total + record.visits, 0);
@@ -390,6 +394,7 @@ function renderHistory() {
 }
 
 function trainingReturnLink(mode) {
+  if (mode === Solo501.mode) return "#trainingen";
   if (mode === "test") return "#start";
   const category = TargetDrills.category(mode);
   if (category) return "#trainingen/" + category;
@@ -427,7 +432,102 @@ function levelSummary(mode, id, level) {
   return level[mode].join(", ");
 }
 
+function average501({points,darts}) {
+  return darts ? decimalFormat.format(3*points/darts) : "—";
+}
+function legsTable501(legs) {
+  if(!legs.length)return "";
+  return `<div class="stats-table"><table aria-label="Statistieken per leg"><thead><tr><th scope="col">Leg</th>
+    <th scope="col">Pijlen</th><th scope="col">3-dartgem.</th><th scope="col">Checkout</th>
+    <th scope="col">Laatste beurt</th></tr></thead><tbody>${legs.map((leg,i)=>`<tr><th scope="row">${i+1}</th>
+    <td>${leg.darts}</td><td>${average501(leg)}</td><td>${rate(1,leg.atDouble)} · 1/${leg.atDouble}</td>
+    <td>${leg.checkout} in ${leg.used} ${leg.used===1?"pijl":"pijlen"}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function highlights501(total) {
+  return `<div class="x01-stats">${stat("3-dartgemiddelde",average501(total))}
+    ${stat("Pijlen",total.darts)}${stat("Checkoutpercentage",rate(total.finishes,total.atDouble))}
+    ${stat("Finishes / pijlen op dubbel",total.finishes+" / "+total.atDouble)}</div>`;
+}
+function stats501(records) {
+  const legs=records.flatMap(record=>record.legs);
+  return highlights501(Solo501.aggregate(legs)) + (records.length===1 ? legsTable501(legs) :
+    records.map(record=>`<details class="schedule-week"><summary>${dateFormat.format(new Date(record.date))} · ${scoreText(record)}</summary>
+      ${legsTable501(record.legs)}</details>`).join(""));
+}
+const hasMeasurementRoute = () => new URLSearchParams(location.hash.split("?")[1]??"").has("meting");
+const currentMeasurement = () => TrainingSchedule.measurementContext(data,location.hash);
+const sameMeasurement = (a,b) => !!a && !!b && a.planId===b.planId && a.week===b.week && a.start===b.start;
+function render501Setup() {
+  const measurement=currentMeasurement();
+  const title=intro(Solo501.mode,measurement?"501-meting · week "+measurement.week:"",measurement);
+  if(hasMeasurementRoute() && !measurement){
+    play.innerHTML=title+'<section class="panel"><p>Deze meting is nog niet gestart of hoort bij een eerder schema.</p></section>';
+    return;
+  }
+  play.innerHTML=title+`<section class="panel"><p>${Solo501.definition.goal}</p>
+    <p class="hint">Bij een mogelijke finish vraagt de app hoeveel pijlen je echt naar de winnende dubbel of bull gooide. Bij uitgooien kies je ook hoeveel pijlen je die beurt gebruikte. Het checkoutpercentage is je aantal finishes gedeeld door je pijlen op dubbel. Een bust telt als drie pijlen.</p>
+    <form id="start-501" class="x01-form">${measurement ? '<p>Voor de vaste meting speel je drie legs.</p>' :
+      '<label>Aantal legs <input name="legs" type="number" min="1" max="'+Solo501.maxLegs+'" value="3" step="1" inputmode="numeric" required></label>'}
+      <button class="button primary" type="submit">Start 501</button></form></section>`;
+}
+function render501Session(session) {
+  const info=Solo501.inspect(session);
+  const draft=turn501;
+  const progress=`<div class="x01-score"><p>Leg ${info.legs.length+1} van ${session.legCount}</p><p class="target">${info.remaining}</p></div>`;
+  let form;
+  if(draft){
+    const {choice,used}=draft;
+    const finish=choice.finishDarts.length>0;
+    const max=finish && used ? used-choice.finishDarts[0]+1 : choice.maxDouble;
+    const attempts=`<form class="x01-form" id="doubles-501"><label>Pijlen op de dubbel
+      <select name="doubles" required><option value="">Kies het aantal</option>${Array.from({length:max-(finish?1:0)+1},(_,i)=>i+(finish?1:0)).map(n=>`<option value="${n}">${n}</option>`).join("")}</select></label>
+      <button class="button primary" type="submit">${finish?"Sluit leg af":"Bewaar beurt"}</button></form>`;
+    form=`<p><strong>${choice.bust ? "Bust · je restscore blijft gelijk" : finish ? "Checkout · "+choice.points : choice.points+" gescoord"}</strong></p>`+
+      (finish && !used ? `<p>Hoeveel pijlen gebruikte je deze beurt?</p><div class="button-row">${choice.finishDarts.map(n=>
+        `<button type="button" class="button" data-x01-used="${n}">${n} ${n===1?"pijl":"pijlen"}</button>`).join("")}</div>` : attempts)+
+      '<button class="quiet" type="button" data-x01-revise>Invoer wijzigen</button>';
+  } else {
+    form=`<form id="turn-501" class="x01-form"><label>Beurtscore <input name="score" type="number" min="0" max="180" inputmode="numeric" required></label>
+      <button class="button primary" type="submit">Volgende</button>
+      ${info.remaining<=181 ? '<button class="button" type="submit" data-x01-bust formnovalidate>Bust</button>' : ""}</form>
+      <div class="x01-quick" aria-label="Snel invoeren">${[0,26,45,60,100,140,180].map(score=>
+        `<button type="button" class="button" data-x01-score="${score}">${score}</button>`).join("")}</div>`;
+  }
+  play.innerHTML=intro(Solo501.mode,session.measurement?"501-meting · week "+session.measurement.week:"Solo · double-out",session.measurement)+
+    `<section class="panel">${progress}${form}<p id="error-501" role="alert" class="hint"></p>
+    <div class="session-tools"><button class="quiet" type="button" data-x01-undo ${!session.attempts.length?"disabled":""}>Laatste beurt herstellen</button>
+      <a class="quiet" href="${backFromExercise(Solo501.mode,session.measurement)}">Pauzeer</a>
+      <button class="quiet" type="button" data-discard>Sessie afbreken</button></div>
+    ${info.last ? '<p class="hint">Laatste beurt · '+(info.last.bust?"Bust":info.last.points+" punten")+'</p>' : ""}
+    </section><section class="panel"><h2>Sessie tot nu</h2>${highlights501(info.total)}${legsTable501(info.legs)}</section>`;
+}
+function enter501Score(session,score,bust) {
+  if(!session || saving)return;
+  const choice=Solo501.prepare(Solo501.inspect(session).remaining,score,bust);
+  if(!choice){
+    play.querySelector("#error-501").textContent="Voer een mogelijke score met maximaal drie pijlen in.";
+    return;
+  }
+  if(choice.maxDouble===0){
+    return updateSession(Solo501.commit(session,choice,3,0),'[name="score"]',choice.bust?"Bust.":"Beurt ingevoerd.");
+  }
+  turn501={choice,used:null};
+  render501Session(session);
+  play.querySelector("[data-x01-used], [name=doubles]")?.focus({preventScroll:true});
+}
+async function start501(count,measurement) {
+  if(saving||!Number.isInteger(count)||count<1||count>Solo501.maxLegs)return;
+  if(sessionInProgress(Solo501.mode)&&!window.confirm("Wil je je lopende 501-sessie vervangen?"))return;
+  const session=Solo501.start(globalThis.crypto?.randomUUID?.() ?? String(Date.now()),count);
+  if(measurement)session.measurement=measurement;
+  turn501=null;
+  if(!await save(session))return;
+  render501Session(session);
+  play.querySelector('[name="score"]')?.focus({preventScroll:true});
+}
+
 function renderSetup(mode) {
+  if (mode === Solo501.mode) { render501Setup(); return; }
   const suggested = isScoring(mode) || TargetDrills.category(mode) ? "start" : (lastTest()?.recommendation ?? "start");
   const resume = sessionInProgress(mode);
   const slot = plannedExercise(mode);
@@ -567,6 +667,7 @@ function targetDrillControls(mode, info) {
 }
 
 function renderSession(session) {
+  if (session.mode === Solo501.mode && !Solo501.inspect(session).done) { render501Session(session); return; }
   const info = Training.inspect(session);
   const { mode, level } = session;
   const subtitle = level ? `Niveau ${levels[level].label}` : "36 darts op zes doubles";
@@ -739,11 +840,12 @@ function renderResult(record) {
     }
   }
   detail ??= "";
-  play.innerHTML = intro(record.mode, "Sessie afgerond", record.scheduleLink) + `<section class="panel">
+  const related = record.scheduleLink ?? record.measurement;
+  play.innerHTML = intro(record.mode, "Sessie afgerond", related) + `<section class="panel">
     <h2>Je resultaat</h2><p class="result-number">${scoreText(record)}</p>${detail}
     ${record.mode !== "test" ? scoreDetails([record], record.mode, "Resultaat van deze sessie") : ""}
     <div class="button-row">
-      <a class="button primary" href="${backFromExercise(record.mode, record.scheduleLink)}">${exerciseBackLabel(record.mode, record.scheduleLink)}</a>
+      <a class="button primary" href="${backFromExercise(record.mode, related)}">${exerciseBackLabel(record.mode, related)}</a>
       <a class="button" href="#voortgang">Bekijk mijn voortgang</a>
     </div>
     <div class="session-tools"><button class="quiet" data-replay="${record.mode}">Speel opnieuw</button>
@@ -753,6 +855,7 @@ function renderResult(record) {
 
 function route({ setup = false, focus = true } = {}) {
   appMenu.open = false;
+  turn501 = null;
   const hash = location.hash.slice(1);
   const mode = routeMode();
   const personalRoute = location.hash.startsWith(PersonalTraining.path + "/");
@@ -764,7 +867,7 @@ function route({ setup = false, focus = true } = {}) {
   if (!view) return;
 
   const currentPage = view === personalPage ? PersonalTraining.path.slice(1) : hash;
-  const activeNav = view === play ? trainingReturnLink(mode).slice(1) : currentPage;
+  const activeNav = view === play ? (mode === Solo501.mode ? "speel/solo501" : trainingReturnLink(mode).slice(1)) : currentPage;
   document.querySelectorAll("[data-nav]").forEach((link) => {
     if (link.dataset.nav === activeNav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -784,7 +887,10 @@ function route({ setup = false, focus = true } = {}) {
   }
   if (view === play) {
     const slot = plannedExercise(mode);
-    if (!setup && !slot?.done && sessionInProgress(mode) && (!slot || sameSlot(data.sessions[mode], slot))) renderSession(data.sessions[mode]);
+    const measured = mode === Solo501.mode && hasMeasurementRoute();
+    const canResume = measured ? sameMeasurement(data.sessions[mode]?.measurement, currentMeasurement()) :
+      !slot || sameSlot(data.sessions[mode], slot);
+    if (!setup && !slot?.done && sessionInProgress(mode) && canResume) renderSession(data.sessions[mode]);
     else renderSetup(mode);
   }
   if (focus) {
@@ -832,20 +938,22 @@ async function discardSession(session) {
   if (!window.confirm(`Wil je ${label} afbreken? Je invoer voor deze sessie komt niet in Mijn voortgang.`)) return;
   if (!await save(session, { discard: true })) return;
   if (routeMode() === session.mode) {
-    history.replaceState(null, "", backFromExercise(session.mode, session.scheduleLink));
+    history.replaceState(null, "", backFromExercise(session.mode, session.scheduleLink ?? session.measurement));
     route();
   }
   notice("Sessie afgebroken.");
 }
 
 async function updateSession(next, control, message) {
-  if (next === data.sessions[next.mode] || !await save(next)) return;
+  if (next === data.sessions[next.mode] || !await save(next)) return false;
+  if (routeMode() !== next.mode) return true;
   if (!next.pending?.length && control.startsWith("[data-dart")) multiplier = "S";
   renderSession(next);
   const info = Training.inspect(next);
   announcements.textContent = info.done
     ? `Sessie afgerond. ${scoreText(data.records.find((record) => record.id === next.id))}.`
     : next.mode === "scorerace" ? `${message} Stand ${info.score} tegen ${info.rival}.`
+      : next.mode === Solo501.mode ? `${message} ${info.remaining} over.`
       : Training.isVisitScore(next.mode) ? message
       : isScoring(next.mode) ? `${message} ${info.visitPoints} punten in de huidige beurt.`
       : TargetDrills.finishes.has(next.mode) ? `${message} ${info.remaining} over.`
@@ -855,9 +963,31 @@ async function updateSession(next, control, message) {
   const nextControl = play.querySelector(control);
   (nextControl?.disabled ? null : nextControl)?.focus({ preventScroll: true });
   if (!nextControl || nextControl.disabled) play.querySelector(info.done ? "#play-title" : "[data-mark], [data-multiplier]")?.focus({ preventScroll: true });
+  return true;
 }
 
 document.addEventListener("submit", (event) => {
+  if (["start-501","turn-501","doubles-501"].includes(event.target.id)) {
+    event.preventDefault();
+    if (saving) return;
+    const form=event.target;
+    const session=data.sessions[Solo501.mode];
+    if (form.id==="start-501") {
+      const measurement=currentMeasurement();
+      return start501(measurement?3:form.elements.legs.valueAsNumber,measurement);
+    }
+    if (form.id==="turn-501") {
+      return enter501Score(session,form.elements.score.valueAsNumber,event.submitter?.hasAttribute("data-x01-bust"));
+    }
+    if (!session || !turn501 || form.elements.doubles.value==="") return;
+    const next=Solo501.commit(session,turn501.choice,turn501.used??3,Number(form.elements.doubles.value));
+    if(next===session)return;
+    const draft=turn501;
+    turn501=null;
+    return updateSession(next,'[name="score"]',"Beurt ingevoerd.").then(saved=>{
+      if(!saved && routeMode()===Solo501.mode && data.sessions[Solo501.mode]===session && !turn501)turn501=draft;
+    });
+  }
   if (event.target.id === "race-form") {
     event.preventDefault();
     const session = data.sessions[routeMode()];
@@ -909,6 +1039,25 @@ document.addEventListener("click", (event) => {
     const slot = plannedExercise(mode);
     if (slot && !slot.done) return begin(mode, slot.block.level, true, slot);
     return;
+  }
+  if (session?.mode===Solo501.mode && !saving) {
+    if (button.hasAttribute("data-x01-score")) return enter501Score(session,Number(button.dataset.x01Score),false);
+    if (turn501 && button.hasAttribute("data-x01-used")) {
+      turn501.used=Number(button.dataset.x01Used);
+      render501Session(session);
+      play.querySelector('[name="doubles"]')?.focus({preventScroll:true});
+      return;
+    }
+    if (button.hasAttribute("data-x01-revise")) {
+      turn501=null;
+      render501Session(session);
+      play.querySelector('[name="score"]')?.focus({preventScroll:true});
+      return;
+    }
+    if (button.hasAttribute("data-x01-undo") || button.hasAttribute("data-undo")) {
+      turn501=null;
+      return updateSession(Training.undo(session),'[name="score"]',"Laatste beurt hersteld.");
+    }
   }
   if (resume && session) return begin(session.mode, session.level);
   if (replay) return openMode(replay, true);

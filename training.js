@@ -2,6 +2,7 @@
 
 const Training = (() => {
   const drills = typeof module === "undefined" ? TargetDrills : require("./target-drills.js");
+  const x01 = typeof module === "undefined" ? Solo501 : require("./solo501.js");
   const doubles = [20, 16, 12, 10, 8, 4];
   const levels = {
     start: { label: "Start", bingo: [20, 16, 8], rescue: [16, 20, 8], sprint: [32, 40], scoreblokken: [20, 19, 18], scorewissel: [20, 19, 18], scoreladder: [30, 45, 60, 75] },
@@ -130,7 +131,7 @@ const Training = (() => {
       goal: "Gooi zes darts per double, in twee beurten van drie. Registreer elke dart, ook als je het doel eerder al raakte.",
     },
   };
-  Object.assign(modes, drills.definitions);
+  Object.assign(modes, drills.definitions, { [x01.mode]:x01.definition });
   const isMode = (mode) => Object.hasOwn(modes, mode);
   const isLevel = (level) => Object.hasOwn(levels, level);
   const recommend = (hits) => hits >= 12 ? "uitdaging" : hits >= 6 ? "groei" : "start";
@@ -275,6 +276,7 @@ const Training = (() => {
   }
 
   function inspect(session) {
+    if (session.mode === x01.mode) return x01.inspect(session);
     if (drills.category(session.mode)) return drills.inspect(session, dartScores);
     if (isScoring(session.mode)) return inspectScoring(session);
     const { mode, level, attempts } = session;
@@ -412,6 +414,7 @@ const Training = (() => {
   }
 
   function undo(session) {
+    if (session.mode === x01.mode) return { ...session, attempts:session.attempts.slice(0,-1) };
     if (session.pending?.length) return { ...session, pending: session.pending.slice(0, -1) };
     const last = session.attempts.at(-1);
     if (!last) return session;
@@ -420,6 +423,7 @@ const Training = (() => {
   }
 
   function result(session, date) {
+    if (session.mode === x01.mode) return x01.result(session, date);
     const info = inspect(session);
     if (!info.done) return null;
     if (drills.category(session.mode)) return drills.result(session, info, date);

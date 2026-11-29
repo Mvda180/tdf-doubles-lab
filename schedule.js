@@ -63,7 +63,7 @@ const TrainingSchedule = (() => {
         session.scheduleLink?.planId===previous.id && session.scheduleLink?.key===block.key)).map(block=>block.key));
     const locked = old.filter(week => add(week.start,6) < today ||
       week.sessions.some(session=>session.blocks.some(block=>linked.has(block.key))) ||
-      progress.personal.measure.some(record=>record.plan===previous.id && record.start===previous.start && record.week===week.number));
+      measurements(previous,progress).some(record=>record.week===week.number));
     if (locked.length && (plan.start!==previous.start || plan.weeks < locked.at(-1).number)) {
       throw Error("De startdatum en de weken die al begonnen of afgerond zijn, horen bij je bestaande planning.");
     }
@@ -141,8 +141,33 @@ const TrainingSchedule = (() => {
   }
   const query = (id,key) => "?sessie=" + encodeURIComponent(id+"/"+key);
   const current = (plan,today=day()) => [...plan.schedule.weeks].reverse().find(week=>week.start<=today) ?? plan.schedule.weeks[0];
+  function measurementLink(plan,week) {
+    return "#speel/solo501?" + new URLSearchParams({meting:plan.id, week:String(week), start:plan.start});
+  }
+  function measurementContext(progress,route,today=day()) {
+    const params=new URLSearchParams(route.split("?")[1]??"");
+    const plan=progress.personal.plan.find(item=>item.id===params.get("meting") && item.start===params.get("start"));
+    const week=Number(params.get("week"));
+    if(!plan || !Number.isInteger(week) || week<1 || week>plan.weeks || add(plan.start,(week-1)*7)>today)return null;
+    return {planId:plan.id,week,start:plan.start};
+  }
+  function measurements(plan,progress) {
+    const rows=new Map();
+    const accept=item=>{
+      if(item.plan!==plan.id || item.start!==plan.start || item.week>plan.weeks)return;
+      const previous=rows.get(item.week);
+      if(!previous || item.date>previous.date)rows.set(item.week,item);
+    };
+    for(const item of progress.personal.measure)accept(item);
+    for(const record of progress.records) {
+      if(record.mode!=="solo501" || !record.measurement || record.legs.length!==3)continue;
+      const {planId,week,start}=record.measurement;
+      accept({plan:planId,week,start,date:record.date,counts:record.legs.map(leg=>leg.darts)});
+    }
+    return [...rows.values()].sort((a,b)=>a.week-b.week);
+  }
   function complete(plan,week,session,progress) {
-    return session.measure501 ? progress.personal.measure.some(item=>item.plan===plan.id && item.start===plan.start && item.week===week.number)
+    return session.measure501 ? measurements(plan,progress).some(item=>item.week===week.number)
       : session.blocks.every(block=>matchingRecords(plan,block,progress).length>0);
   }
   function nextSession(plan,progress) {
@@ -153,11 +178,10 @@ const TrainingSchedule = (() => {
     return null;
   }
   function comparable(plan, progress) {
-    if(plan.schedule.goal==="average")return progress.personal.measure.filter(item=>item.plan===plan.id && item.start===plan.start)
-      .sort((a,b)=>a.week-b.week).map(item=>({value:4509/item.counts.reduce((sum,darts)=>sum+darts,0),kind:"501"}));
+    if(plan.schedule.goal==="average")return measurements(plan,progress).map(item=>({value:4509/item.counts.reduce((sum,darts)=>sum+darts,0),kind:"501"}));
     return plan.schedule.weeks.flatMap(week=>week.sessions).flatMap(session=>session.blocks).filter(block=>block.benchmark)
       .flatMap(block=>matchingRecords(plan,block,progress).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,1))
       .map(record=>({value:record.mode==="scoringsvloer"?record.floor:record.hits,kind:record.mode,record}));
   }
-  return {time,weekdays,levels,phases,protocols,day,weekday,hasSchedule,fixed,selectedWeekdays,generate,resolve,query,planHash,current,complete,nextSession,comparable,matchingRecords};
+  return {time,weekdays,levels,phases,protocols,day,weekday,hasSchedule,fixed,selectedWeekdays,generate,resolve,query,planHash,current,complete,nextSession,comparable,matchingRecords,measurementLink,measurementContext,measurements};
 })();
