@@ -146,11 +146,20 @@ function sessionInProgress(mode) {
 
 function routeMode() {
   const hash = location.hash.slice(1);
-  return hash.startsWith("speel/") ? hash.slice(6) : "";
+  return hash.startsWith("speel/") ? hash.slice(6).split("?")[0] : "";
 }
 
-function trainingLink(mode) {
-  return `#speel/${mode}`;
+function trainingLink(mode, scheduleLink) {
+  return "#speel/" + mode + (scheduleLink ? TrainingSchedule.query(scheduleLink.planId, scheduleLink.key) : "");
+}
+
+function plannedExercise(mode) {
+  const slot = TrainingSchedule.resolve(data, location.hash);
+  return slot?.block.choice === "tdf:" + mode ? slot : null;
+}
+
+function sameSlot(session, slot) {
+  return session?.scheduleLink?.planId === slot.link.planId && session.scheduleLink.key === slot.link.key;
 }
 
 function scoreText(record) {
@@ -200,6 +209,7 @@ function renderHome() {
     stat("Voorgesteld doublesniveau", test ? levels[test.recommendation].label : "Nog geen test") +
     stat("Laatste instaptest", test ? `${test.hits} / 36 geraakt` : "—") +
     stat("Afgeronde trainingen", trainings.length);
+  document.querySelector("#home-schedule").innerHTML = PersonalTraining.homeSchedule(data);
 }
 
 function breakdown(record) {
@@ -386,8 +396,16 @@ function trainingReturnLink(mode) {
   return isScoring(mode) ? "#trainingen/scorend-vermogen" : "#trainingen/doubles";
 }
 
-function intro(mode, subtitle) {
-  return `<a class="back-link" href="${trainingReturnLink(mode)}">${mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen"}</a>
+function backFromExercise(mode, scheduleLink) {
+  return scheduleLink ? TrainingSchedule.planHash(scheduleLink.planId) : trainingReturnLink(mode);
+}
+
+function exerciseBackLabel(mode, scheduleLink) {
+  return scheduleLink ? "Naar mijn trainingsschema" : mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen";
+}
+
+function intro(mode, subtitle, scheduleLink) {
+  return `<a class="back-link" href="${backFromExercise(mode, scheduleLink)}">${exerciseBackLabel(mode, scheduleLink)}</a>
     <h1 id="play-title" tabindex="-1">${modes[mode].title}</h1>${subtitle ? `<p class="hint">${subtitle}</p>` : ""}`;
 }
 
@@ -412,6 +430,17 @@ function levelSummary(mode, id, level) {
 function renderSetup(mode) {
   const suggested = isScoring(mode) || TargetDrills.category(mode) ? "start" : (lastTest()?.recommendation ?? "start");
   const resume = sessionInProgress(mode);
+  const slot = plannedExercise(mode);
+  if (slot) {
+    const level = slot.block.level;
+    play.innerHTML = intro(mode, "Geplande oefening", slot.link) + `<section class="panel">
+      <p>${modes[mode].goal}</p>
+      <p>Niveau <strong>${levels[level].label}</strong> · ${Number(slot.block.duration)} min geschat</p>
+      ${slot.done ? '<p>Deze geplande oefening is al afgerond.</p>' :
+        '<button type="button" class="button primary" data-start-planned>Start geplande oefening</button>'}
+    </section>`;
+    return;
+  }
   if (mode === "test") {
     play.innerHTML = intro(mode) + `<section class="panel"><h2>36 darts op zes doubles</h2>
       <p>${modes.test.goal}</p><p>${doubles.map((target) => `D${target}`).join(" · ")}</p>
@@ -654,10 +683,10 @@ function renderSession(session) {
       break;
     }
   }
-  play.innerHTML = intro(mode, subtitle) + `<section class="panel">${controls}
+  play.innerHTML = intro(mode, subtitle, session.scheduleLink) + `<section class="panel">${controls}
     <p class="last-entry">${lastEntry(session)}</p>
     <div class="session-tools"><button class="quiet" data-undo aria-keyshortcuts="U" ${!info.count && !info.pending?.length ? "disabled" : ""}>Laatste invoer herstellen</button>
-    <a class="quiet" href="${trainingReturnLink(mode)}">Pauzeer</a>
+    <a class="quiet" href="${backFromExercise(mode, session.scheduleLink)}">Pauzeer</a>
     <button class="quiet" type="button" data-discard>Sessie afbreken</button></div></section>`;
 }
 
@@ -710,11 +739,11 @@ function renderResult(record) {
     }
   }
   detail ??= "";
-  play.innerHTML = intro(record.mode, "Sessie afgerond") + `<section class="panel">
+  play.innerHTML = intro(record.mode, "Sessie afgerond", record.scheduleLink) + `<section class="panel">
     <h2>Je resultaat</h2><p class="result-number">${scoreText(record)}</p>${detail}
     ${record.mode !== "test" ? scoreDetails([record], record.mode, "Resultaat van deze sessie") : ""}
     <div class="button-row">
-      <a class="button primary" href="${trainingReturnLink(record.mode)}">${record.mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen"}</a>
+      <a class="button primary" href="${backFromExercise(record.mode, record.scheduleLink)}">${exerciseBackLabel(record.mode, record.scheduleLink)}</a>
       <a class="button" href="#voortgang">Bekijk mijn voortgang</a>
     </div>
     <div class="session-tools"><button class="quiet" data-replay="${record.mode}">Speel opnieuw</button>
@@ -754,7 +783,8 @@ function route({ setup = false, focus = true } = {}) {
     view.querySelector(".training-cards").innerHTML = activityCards(TargetDrills.keys(group));
   }
   if (view === play) {
-    if (!setup && sessionInProgress(mode)) renderSession(data.sessions[mode]);
+    const slot = plannedExercise(mode);
+    if (!setup && !slot?.done && sessionInProgress(mode) && (!slot || sameSlot(data.sessions[mode], slot))) renderSession(data.sessions[mode]);
     else renderSetup(mode);
   }
   if (focus) {
@@ -775,7 +805,8 @@ function openMode(mode, setup = false) {
   route({ setup });
 }
 
-async function begin(mode, level, restart = false) {
+async function begin(mode, level, restart = false, slot = null) {
+  if (saving || slot?.done) return;
   const ongoing = sessionInProgress(mode);
   if (ongoing && !restart) {
     renderSession(data.sessions[mode]);
@@ -786,9 +817,11 @@ async function begin(mode, level, restart = false) {
   const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
   const completed = mode === "wissel" ? data.records.filter(record => record.mode === mode && record.level === level).length : 0;
   const session = Training.start(mode, level, id, completed);
+  if (slot) session.scheduleLink = slot.link;
   if (!await save(session)) return;
   multiplier = "S";
-  if (location.hash !== trainingLink(mode)) history.pushState(null, "", trainingLink(mode));
+  const destination = trainingLink(mode, session.scheduleLink);
+  if (location.hash !== destination) history.pushState(null, "", destination);
   renderSession(session);
   document.querySelector("#play-title").focus({ preventScroll: true });
 }
@@ -799,7 +832,7 @@ async function discardSession(session) {
   if (!window.confirm(`Wil je ${label} afbreken? Je invoer voor deze sessie komt niet in Mijn voortgang.`)) return;
   if (!await save(session, { discard: true })) return;
   if (routeMode() === session.mode) {
-    history.replaceState(null, "", trainingReturnLink(session.mode));
+    history.replaceState(null, "", backFromExercise(session.mode, session.scheduleLink));
     route();
   }
   notice("Sessie afgebroken.");
@@ -871,6 +904,12 @@ document.addEventListener("click", (event) => {
   if (selectedMode) return begin(selectedMode, null);
   if (restart) return begin(restart, null, true);
   const session = data.sessions[routeMode()];
+  if (button.hasAttribute("data-start-planned")) {
+    const mode = routeMode();
+    const slot = plannedExercise(mode);
+    if (slot && !slot.done) return begin(mode, slot.block.level, true, slot);
+    return;
+  }
   if (resume && session) return begin(session.mode, session.level);
   if (replay) return openMode(replay, true);
   if (!session) return;

@@ -481,7 +481,7 @@ const Training = (() => {
   function saveSession(progress, session, date) {
     const records = progress.records.filter((record) => record.id !== session.id);
     const finished = result(session, date);
-    if (finished) records.unshift(finished);
+    if (finished) records.unshift(session.scheduleLink ? { ...finished, scheduleLink: session.scheduleLink } : finished);
     return { ...progress, sessions: { ...progress.sessions, [session.mode]: session }, records };
   }
 

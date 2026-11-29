@@ -10,11 +10,12 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=voortgang-spelerskaart">
+  <link rel="stylesheet" href="./styles.css?v=trajectplanning">
   <script defer src="./target-drills.js?v=singles-bull"></script>
-  <script defer src="./training.js?v=singles-bull"></script>
-  <script defer src="./personal.js?v=sessieplanning"></script>
-  <script defer src="./app.js?v=singles-bull"></script>
+  <script defer src="./training.js?v=trajectplanning"></script>
+  <script defer src="./schedule.js?v=trajectplanning"></script>
+  <script defer src="./personal.js?v=trajectplanning"></script>
+  <script defer src="./app.js?v=trajectplanning"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
@@ -161,6 +162,7 @@ TDF Trainings Lab</h1>
           <section class="player-progress" aria-labelledby="overview-title">
             <h3 id="overview-title">Mijn voortgang</h3>
             <div id="overview"></div>
+            <div id="home-schedule"></div>
             <a class="text-link" href="#voortgang">Bekijk je resultaten <span aria-hidden="true">→</span></a>
           </section>
         </section>

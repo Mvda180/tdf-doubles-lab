@@ -1,0 +1,163 @@
+"use strict";
+
+const TrainingSchedule = (() => {
+  const dayMs = 86400000;
+  const time = { 15:{warmup:2,finish:1,max:1}, 30:{warmup:4,finish:2,max:2}, 60:{warmup:6,finish:4,max:4} };
+  const weekdays = ["Zondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag"];
+  const levels = ["start","groei","uitdaging"];
+  const phases = ["Basis","Doelwissel en herstel","Wedstrijddruk"];
+  const catalog = {
+    koudedoubles:[6,"Gebruik telkens je volledige routine voor je eerste pijl."],
+    wissel:[12,"Herpak je routine bij elke doelwissel."],
+    leg:[10,"Gooi uit binnen het afgesproken aantal pijlen."],
+    scoringsvloer:[10,"Volg je gemiddelde over de vier laagste beurten."],
+    groepering:[10,"Kijk hoeveel pijlen samen in het doelvak landen."],
+    blokkade:[12,"Vergelijk je score vóór en na een wissel."],
+    singleroute:[6,"Raak met je eerste pijl de single die je dubbel klaarzet."],
+    singleswitch:[10,"Let op welke doelwissel je het vaakst mist."],
+    routekraker:[10,"Herreken je route als de eerste pijl afwijkt."],
+    bullcontrole:[6,"Noteer raak op 25 en 50 apart."],
+    bullwissel:[10,"Wissel bewust tussen buitenbull en bull."],
+    bullkans:[10,"Gebruik bull als eindpijl binnen drie pijlen."],
+    burenlek:[10,"Kijk naar welk buurvak je het vaakst afwijkt."],
+    sprint:[10,"Maak je checkout af onder puntendruk."],
+    scorerace:[10,"Hou je scoringsritme vast terwijl de tegenstander punten pakt."],
+    bingo:[6,"Richt je op de dubbels die nog openstaan."],
+    rescue:[6,"Kies een veilige route om je finish te redden."]
+  };
+  const protocols = {
+    doubles:{ measure:"koudedoubles", core:["koudedoubles","wissel","leg"], extra:["bingo","wissel","leg","sprint"] },
+    scoring:{ measure:"scoringsvloer", core:["groepering","blokkade","scorerace"], extra:["burenlek","groepering","blokkade","scorerace"] },
+    singles:{ measure:"singleroute", core:["singleroute","singleswitch","routekraker"], extra:["singleswitch","routekraker","burenlek"] },
+    bull:{ measure:"bullcontrole", core:["bullcontrole","bullwissel","bullkans"], extra:["bullwissel","bullkans","singleroute"] },
+    average:{ measure:null, core:["scoringsvloer","blokkade","scorerace"], extra:["burenlek","sprint","koudedoubles","wissel","leg"] }
+  };
+  const day = (date = new Date()) => new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString().slice(0,10);
+  const add = (date, offset) => new Date(Date.parse(date + "T00:00:00Z") + dayMs * offset).toISOString().slice(0,10);
+  const weekday = date => new Date(date + "T00:00:00Z").getUTCDay();
+  const hasSchedule = plan => plan.schedule?.version === 1;
+  const fixed = plan => plan.schedule?.weekdays ?? plan.advice?.weekdays ?? [];
+  const phaseFor = (week,weeks) => week <= Math.max(1, Math.floor(weeks / 3)) ? 0 : week <= Math.floor(weeks * 2 / 3) ? 1 : 2;
+  const benchmark = (week,weeks) => week === 1 || week === weeks || (week > 1 && week % 2 === 1);
+  const planHash = id => "#trainingen/mijn-trajecten/traject/" + encodeURIComponent(id);
+  const makeKey = (week,index,position,choice) => [week,index,position,choice.replace(":","-")].join("-");
+  function selectedWeekdays(raw, frequency) {
+    const values = [...new Set(raw.map(Number))].sort((a,b)=>a-b);
+    if (values.some(n=>!Number.isInteger(n) || n<0 || n>6) || (values.length && values.length!==frequency)) {
+      throw Error("Kies evenveel vaste weekdagen als trainingsdagen per week, of laat de weekdagen leeg.");
+    }
+    return values;
+  }
+
+  function generate(plan, ownExercises, previous, progress, today = day()) {
+    const { goal, level, minutes, measureInSession, applicationLevel } = plan.advice;
+    const rules = protocols[goal];
+    const budget = time[minutes];
+    if (!rules || !budget || !levels.includes(level)) throw Error("Kies een geldig trainingsdoel, niveau en tijdsblok.");
+    const selected = plan.choices;
+    const days = selectedWeekdays(plan.advice.weekdays ?? [], plan.frequency);
+    const cap = minutes - budget.warmup - budget.finish;
+    const old = hasSchedule(previous ?? {}) ? previous.schedule.weeks : [];
+    const linked = new Set(old.flatMap(week => week.sessions).flatMap(session => session.blocks).filter(block =>
+      matchingRecords(previous, block, progress).length || Object.values(progress.sessions ?? {}).some(session =>
+        session.scheduleLink?.planId===previous.id && session.scheduleLink?.key===block.key)).map(block=>block.key));
+    const locked = old.filter(week => add(week.start,6) < today ||
+      week.sessions.some(session=>session.blocks.some(block=>linked.has(block.key))) ||
+      progress.personal.measure.some(record=>record.plan===previous.id && record.start===previous.start && record.week===week.number));
+    if (locked.length && (plan.start!==previous.start || plan.weeks < locked.at(-1).number)) {
+      throw Error("De startdatum en de weken die al begonnen of afgerond zijn, horen bij je bestaande planning.");
+    }
+
+    const benchmarkLevel = locked.flatMap(week=>week.sessions).flatMap(session=>session.blocks).find(block=>block.benchmark)?.level ?? level;
+    const blockFor = choice => {
+      if (choice.startsWith("tdf:")) {
+        const [duration,reason] = catalog[choice.slice(4)] ?? [10,"Werk de volledige oefening af en bewaar je resultaat."];
+        return {duration, reason};
+      }
+      const exercise = ownExercises.find(item=>item.id===choice.slice(4));
+      if (!exercise) return null;
+      return {duration:Math.max(6,Math.ceil((exercise.metric==="points"?exercise.count*3:exercise.count)/3)),
+        reason:"Volg de doelen en aantallen van je eigen oefening."};
+    };
+    const weeks = Array.from({length:plan.weeks},(_,i)=>{
+      const number=i+1;
+      const preserved=locked.find(week=>week.number===number);
+      if(preserved)return preserved;
+      const start=add(plan.start,i*7);
+      const phase=phaseFor(number,plan.weeks);
+      const isBenchmarkWeek=benchmark(number,plan.weeks);
+      const dated = days.length ? Array.from({length:7},(_,offset)=>add(start,offset)).filter(date=>days.includes(weekday(date))) : [];
+      const sessions = Array.from({length:plan.frequency},(_,index)=>{
+        const base={index:index+1,date:dated[index]??null,minutes,warmup:budget.warmup,finish:budget.finish};
+        const last=index===plan.frequency-1;
+        if(goal==="average" && isBenchmarkWeek && last && measureInSession && minutes===60 &&
+          (plan.frequency>1 || number===plan.weeks && plan.weeks>1))return {...base,measure501:true,blocks:[]};
+        const fixedMeasure=rules.measure && isBenchmarkWeek && (number===1 && index===0 || number===plan.weeks && last || number!==plan.weeks && index===0);
+        const focus = goal === "average"
+          ? (index % 3 === 1 ? "koudedoubles" : rules.core[phase])
+          : rules.core[phase === 0 ? index % 3 : phase];
+        const baseMain=fixedMeasure ? rules.measure : focus;
+        const extra = goal==="average" && index%3!==0 ? ["sprint",...rules.extra] : rules.extra;
+        const candidates = [...new Set(["tdf:"+baseMain, ...extra.map(mode=>"tdf:"+mode), ...selected])];
+        const blocks=[];
+        let spare=cap;
+        for(const choice of candidates) {
+          const pinned=Boolean(fixedMeasure && choice==="tdf:"+rules.measure);
+          if(!pinned && !selected.includes(choice))continue;
+          if(blocks.length >= budget.max)break;
+          const block=blockFor(choice);
+          if(!block || block.duration>spare)continue;
+          const position=blocks.length+1;
+          blocks.push({...block,choice,level:choice.startsWith("tdf:") ? (pinned ? benchmarkLevel : (position>1 || phase>0 || focus===rules.core[2]) && applicationLevel ? applicationLevel : level) : null,benchmark:pinned,
+            key:makeKey(number,index+1,position,choice)});
+          spare-=block.duration;
+        }
+        return {...base,blocks};
+      });
+      return {number,start,phase,measure501:goal==="average" && isBenchmarkWeek,sessions};
+    });
+    if(weeks.some(week=>week.sessions.some(session=>!session.measure501 && !session.blocks.length))) {
+      throw Error("Minstens één volledige gekozen oefening moet binnen de beschikbare tijd passen.");
+    }
+    return {version:1,goal,weekdays:days,weeks};
+  }
+
+  function matchingRecords(plan,block,progress) {
+    if(!plan?.id)return [];
+    const [kind,id]=block.choice.split(":");
+    const records=kind==="tdf"?progress.records:progress.personal.result;
+    return records.filter(record=>record.scheduleLink?.planId===plan.id && record.scheduleLink?.key===block.key &&
+      (kind==="tdf"?record.mode===id && record.level===block.level:record.exercise===id));
+  }
+  function resolve(progress, route) {
+    const value=new URLSearchParams(route.split("?")[1]??"").get("sessie");
+    if(!value)return null;
+    const [id,key]=value.split("/");
+    const plan=progress.personal.plan.find(item=>item.id===id);
+    if(!plan || !hasSchedule(plan))return null;
+    const block=plan.schedule.weeks.flatMap(week=>week.sessions).flatMap(session=>session.blocks).find(item=>item.key===key);
+    if(!block)return null;
+    return {plan,block,done:matchingRecords(plan,block,progress).length>0,link:{planId:id,key}};
+  }
+  const query = (id,key) => "?sessie=" + encodeURIComponent(id+"/"+key);
+  const current = (plan,today=day()) => [...plan.schedule.weeks].reverse().find(week=>week.start<=today) ?? plan.schedule.weeks[0];
+  function complete(plan,week,session,progress) {
+    return session.measure501 ? progress.personal.measure.some(item=>item.plan===plan.id && item.start===plan.start && item.week===week.number)
+      : session.blocks.every(block=>matchingRecords(plan,block,progress).length>0);
+  }
+  function nextSession(plan,progress) {
+    for(const week of plan.schedule.weeks) {
+      const session=week.sessions.find(item=>!complete(plan,week,item,progress));
+      if(session)return {week,session};
+    }
+    return null;
+  }
+  function comparable(plan, progress) {
+    if(plan.schedule.goal==="average")return progress.personal.measure.filter(item=>item.plan===plan.id && item.start===plan.start)
+      .sort((a,b)=>a.week-b.week).map(item=>({value:4509/item.counts.reduce((sum,darts)=>sum+darts,0),kind:"501"}));
+    return plan.schedule.weeks.flatMap(week=>week.sessions).flatMap(session=>session.blocks).filter(block=>block.benchmark)
+      .flatMap(block=>matchingRecords(plan,block,progress).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,1))
+      .map(record=>({value:record.mode==="scoringsvloer"?record.floor:record.hits,kind:record.mode,record}));
+  }
+  return {time,weekdays,levels,phases,protocols,day,weekday,hasSchedule,fixed,selectedWeekdays,generate,resolve,query,planHash,current,complete,nextSession,comparable,matchingRecords};
+})();

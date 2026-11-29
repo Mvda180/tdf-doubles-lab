@@ -517,3 +517,11 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
   content: ""; position: absolute; inset: 5px; background: currentColor; border-radius: 50%;
 }
 .card-icon.routekraker, .card-icon.bullkans { background: var(--red-wash); color: var(--red-light); }
+
+.player-schedule { border-top: 1px solid var(--line); padding-top: .65rem; }
+.player-schedule p { margin: 0 0 .3rem; font-size: .875rem; }
+.player-schedule .text-link { border: 0; }
+.schedule-week { margin-top: .75rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: .6rem; }
+.schedule-week summary { cursor: pointer; font-weight: 750; color: var(--gold-light); }
+.schedule-week li + li { margin-top: .5rem; }
+.schedule-week li > p { margin: .35rem 0; }
