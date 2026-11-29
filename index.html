@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=spelerskaart-home">
+  <link rel="stylesheet" href="./styles.css?v=voortgang-spelerskaart">
   <script defer src="./target-drills.js?v=singles-bull"></script>
   <script defer src="./training.js?v=singles-bull"></script>
   <script defer src="./personal.js?v=singles-bull"></script>
@@ -158,6 +158,11 @@ TDF Trainings Lab</h1>
             <dt>Darts</dt>
             <dd id="player-darts"></dd>
           </dl>
+          <section class="player-progress" aria-labelledby="overview-title">
+            <h3 id="overview-title">Mijn voortgang</h3>
+            <div id="overview"></div>
+            <a class="text-link" href="#voortgang">Bekijk je resultaten <span aria-hidden="true">→</span></a>
+          </section>
         </section>
         <div class="hero">
           <canvas id="board" width="880" height="880" aria-hidden="true"></canvas>
@@ -169,11 +174,6 @@ TDF Trainings Lab</h1>
           </div>
         </div>
       </div>
-      <aside class="overview home-overview" aria-labelledby="overview-title">
-        <h2 id="overview-title">Mijn voortgang</h2>
-        <div id="overview"></div>
-        <a class="text-link" href="#voortgang">Bekijk je resultaten</a>
-      </aside>
     </section>
     <section id="trainings-page" class="inner-view" aria-labelledby="trainings-title" hidden>
       <a class="back-link" href="#start">Naar het hoofdscherm</a>
