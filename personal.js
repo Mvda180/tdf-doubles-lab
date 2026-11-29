@@ -602,9 +602,9 @@ const PersonalTraining = (() => {
             frequency: Number(values.get("frequency")), minutes: Number(values.get("minutes")),
             baseline: values.get("baseline") ?? "", target: values.get("target") ?? "", measureInSession: values.has("measureInSession"),
             start: values.get("start"), weekdays: values.getAll("weekday") };
-          advisorInputs = settings;
+          advisorInputs = { ...settings, weekdays: settings.weekdays.map(Number) };
           const progress = getProgress();
-          proposal = advise(settings, progress);
+          proposal = advise(advisorInputs, progress);
           proposal.schedule = TrainingSchedule.generate(proposal, progress.personal.exercise, null, progress);
           location.hash = href("trajectvoorstel");
           return;
