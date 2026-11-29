@@ -538,8 +538,10 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 
 .x01-entry { display:grid; gap:.65rem; width:min(100%, 29rem); margin-inline:auto; }
 .x01-entry-score { display:grid; justify-items:center; gap:.25rem; color:var(--subtle); }
+.x01-entry-input { display:flex; align-items:stretch; gap:.45rem; width:min(100%, 13.5rem); }
+.x01-enter.button { flex:0 0 52px; min-height:52px; padding:0; font-size:1.6rem; }
 .x01-entry-score input {
-  min-height:52px; width:min(100%, 10rem); padding:.45rem .65rem; border:1px solid var(--control-line);
+  flex:1; min-width:0; min-height:52px; width:100%; padding:.45rem .65rem; border:1px solid var(--control-line);
   border-radius:.55rem; background:var(--dark); color:var(--ink); text-align:center;
   font:inherit; font-size:1.6rem; font-weight:700; font-variant-numeric:tabular-nums;
 }
@@ -554,7 +556,6 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .x01-keypad .button:hover { background:var(--gold-wash); }
 .x01-quick .button { color:var(--gold-light); font-size:.9rem; }
 .x01-entry-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
-.x01-entry-actions .primary { min-width:8rem; }
 
 .x01-dialog {
   width: min(26rem, calc(100% - 1.75rem));

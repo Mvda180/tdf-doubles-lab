@@ -475,9 +475,13 @@ function scorePad501(remaining) {
     `<button type="button" class="button" data-x01-score="${score}" aria-label="${score} direct invoeren">${score}</button>`).join("")}</div>`;
   const digits = [1,2,3,4,5,6,7,8,9,"clear",0,"back"];
   return `<form id="turn-501" class="x01-entry">
-    <label class="x01-entry-score">Beurtscore
-      <input name="score" type="text" inputmode="none" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required>
-    </label>
+    <div class="x01-entry-score">
+      <label for="x01-visit-score">Beurtscore</label>
+      <div class="x01-entry-input">
+        <input id="x01-visit-score" name="score" type="text" inputmode="none" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required>
+        <button class="button primary x01-enter" type="submit" aria-label="Beurtscore bevestigen"><span aria-hidden="true">↵</span></button>
+      </div>
+    </div>
     <div class="x01-entry-grid">
       ${quick([26,41,45,60],"links")}
       <div class="x01-keypad" role="group" aria-label="Numeriek toetsenbord">${digits.map(key => {
@@ -487,9 +491,8 @@ function scorePad501(remaining) {
       }).join("")}</div>
       ${quick([81,100,140,180],"rechts")}
     </div>
-    <div class="x01-entry-actions"><button class="button primary" type="submit">Volgende</button>
-      ${remaining<=181 ? '<button class="button" type="submit" data-x01-bust formnovalidate>Bust</button>' : ""}
-    </div></form>`;
+    ${remaining<=181 ? '<div class="x01-entry-actions"><button class="button" type="submit" data-x01-bust formnovalidate>Bust</button></div>' : ""}
+  </form>`;
 }
 
 function edit501Score(input, key) {
