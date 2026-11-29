@@ -508,30 +508,83 @@ function render501Session(session) {
   const info=Solo501.inspect(session);
   const draft=turn501;
   const progress=`<div class="x01-score"><p>Leg ${info.legs.length+1} van ${session.legCount}</p><p class="target">${info.remaining}</p></div>`;
-  let form;
-  if(draft){
-    const {choice,used}=draft;
-    const finish=choice.finishDarts.length>0;
-    const max=finish && used ? used-choice.finishDarts[0]+1 : choice.maxDouble;
-    const attempts=`<form class="x01-form" id="doubles-501"><label>Pijlen op de dubbel
-      <select name="doubles" required><option value="">Kies het aantal</option>${Array.from({length:max-(finish?1:0)+1},(_,i)=>i+(finish?1:0)).map(n=>`<option value="${n}">${n}</option>`).join("")}</select></label>
-      <button class="button primary" type="submit">${finish?"Sluit leg af":"Bewaar beurt"}</button></form>`;
-    form=`<p><strong>${choice.bust ? "Bust · je restscore blijft gelijk" : finish ? "Checkout · "+choice.points : choice.points+" gescoord"}</strong></p>`+
-      (finish && !used ? `<p>Hoeveel pijlen gebruikte je deze beurt?</p><div class="button-row">${choice.finishDarts.map(n=>
-        `<button type="button" class="button" data-x01-used="${n}">${n} ${n===1?"pijl":"pijlen"}</button>`).join("")}</div>` : attempts)+
-      '<button class="quiet" type="button" data-x01-revise>Invoer wijzigen</button>';
-  } else {
-    form=scorePad501(info.remaining);
-
-  }
   play.innerHTML=intro(Solo501.mode,session.measurement?"501-meting · week "+session.measurement.week:"Solo · double-out",session.measurement)+
-    `<section class="panel">${progress}${form}<p id="error-501" role="alert" class="hint"></p>
+    `<section class="panel">${progress}${scorePad501(info.remaining)}<p id="error-501" role="alert" class="hint"></p>
     <div class="session-tools"><button class="quiet" type="button" data-x01-undo ${!session.attempts.length?"disabled":""}>Laatste beurt herstellen</button>
       <a class="quiet" href="${backFromExercise(Solo501.mode,session.measurement)}">Pauzeer</a>
       <button class="quiet" type="button" data-discard>Sessie afbreken</button></div>
     ${info.last ? '<p class="hint">Laatste beurt · '+(info.last.bust?"Bust":info.last.points+" punten")+'</p>' : ""}
-    </section><section class="panel"><h2>Sessie tot nu</h2>${highlights501(info.total)}${legsTable501(info.legs)}</section>`;
+    </section><section class="panel"><h2>Sessie tot nu</h2>${highlights501(info.total)}${legsTable501(info.legs)}</section>` +
+    (draft ? prompt501(draft) : "");
+  if (draft) {
+    restoreScore501(draft.score);
+    const dialog = play.querySelector("#prompt-501");
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      if (!saving) revise501(session);
+    });
+    dialog.showModal();
+  }
 }
+
+function prompt501({choice, used}) {
+  const finish = choice.finishDarts.length > 0;
+  const pickUsed = finish && used === null;
+  const min = finish ? 1 : 0;
+  const max = finish ? used - choice.finishDarts[0] + 1 : choice.maxDouble;
+  const title = pickUsed ? "Hoeveel pijlen had je nodig om uit te gooien?" : "Hoeveel pijlen gooide je op dubbel?";
+  const hint = pickUsed ? "Tel alle pijlen die je in deze beurt gooide." : finish
+    ? "Tel ook de pijl waarmee je uitgooide." : "Kies 0 als je deze beurt geen pijl op dubbel gooide.";
+  const context = choice.bust ? "Bust · je restscore blijft gelijk" : finish ? "Checkout · " + choice.points : choice.points + " gescoord";
+  return `<dialog id="prompt-501" class="x01-dialog" aria-labelledby="prompt-501-title" aria-describedby="prompt-501-hint">
+    <p class="x01-dialog-score">${context}</p><h2 id="prompt-501-title">${title}</h2>
+    <p id="prompt-501-hint" class="hint">${hint}</p>
+    <div class="x01-dialog-choices" role="group" aria-label="Aantal pijlen">
+      ${[0,1,2,3].map(n => {
+        const enabled = pickUsed ? choice.finishDarts.includes(n) : n >= min && n <= max;
+        const action = pickUsed ? "data-x01-used" : "data-x01-doubles";
+        return `<button type="button" class="button" ${action}="${n}" aria-label="${n} ${n === 1 ? "pijl" : "pijlen"}" ${enabled ? "" : "disabled"}>${n}</button>`;
+      }).join("")}
+    </div>
+    <p id="prompt-501-status" role="status" class="hint"></p>
+    <div class="button-row">
+      ${finish && !pickUsed ? '<button type="button" class="quiet" data-x01-back>Vorige vraag</button>' : ""}
+      <button type="button" class="quiet" data-x01-revise>Invoer wijzigen</button>
+    </div>
+  </dialog>`;
+}
+
+function restoreScore501(score) {
+  const input = play.querySelector('[name="score"]');
+  if (input && Number.isInteger(score)) input.value = String(score);
+}
+
+function revise501(session) {
+  const score = turn501?.score;
+  turn501 = null;
+  play.querySelector("#prompt-501")?.close();
+  render501Session(session);
+  restoreScore501(score);
+  play.querySelector('[name="score"]')?.focus({preventScroll:true});
+}
+
+async function save501Prompt(session, atDouble) {
+  if (!turn501 || saving) return;
+  const draft = turn501;
+  if (draft.choice.finishDarts.length && draft.used === null) return;
+  const next = Solo501.commit(session, draft.choice, draft.used ?? 3, atDouble);
+  if (next === session) return;
+  const dialog = play.querySelector("#prompt-501");
+  const promptStatus = dialog.querySelector("#prompt-501-status");
+  promptStatus.textContent = "Beurt bewaren…";
+  turn501 = null;
+  const saved = await updateSession(next, '[name="score"]', "Beurt ingevoerd.");
+  if (!saved && routeMode() === Solo501.mode && data.sessions[Solo501.mode] === session && dialog.open && !turn501) {
+    turn501 = draft;
+    promptStatus.textContent = "Bewaren is mislukt. Tik opnieuw op het aantal pijlen.";
+  }
+}
+
 function enter501Score(session,score,bust) {
   if(!session || saving)return;
   const choice=Solo501.prepare(Solo501.inspect(session).remaining,score,bust);
@@ -542,9 +595,8 @@ function enter501Score(session,score,bust) {
   if(choice.maxDouble===0){
     return updateSession(Solo501.commit(session,choice,3,0),'[name="score"]',choice.bust?"Bust.":"Beurt ingevoerd.");
   }
-  turn501={choice,used:null};
+  turn501 = {choice, used:null, score};
   render501Session(session);
-  play.querySelector("[data-x01-used], [name=doubles]")?.focus({preventScroll:true});
 }
 async function start501(count,measurement) {
   if(saving||!Number.isInteger(count)||count<1||count>Solo501.maxLegs)return;
@@ -998,26 +1050,17 @@ async function updateSession(next, control, message) {
 }
 
 document.addEventListener("submit", (event) => {
-  if (["start-501","turn-501","doubles-501"].includes(event.target.id)) {
+  if (event.target.id === "start-501" || event.target.id === "turn-501") {
     event.preventDefault();
     if (saving) return;
-    const form=event.target;
-    const session=data.sessions[Solo501.mode];
-    if (form.id==="start-501") {
-      const measurement=currentMeasurement();
-      return start501(measurement?3:form.elements.legs.valueAsNumber,measurement);
+    const form = event.target;
+    if (form.id === "start-501") {
+      const measurement = currentMeasurement();
+      return start501(measurement ? 3 : form.elements.legs.valueAsNumber, measurement);
     }
-    if (form.id==="turn-501") {
-      return enter501Score(session,form.elements.score.value === "" ? NaN : Number(form.elements.score.value),event.submitter?.hasAttribute("data-x01-bust"));
-    }
-    if (!session || !turn501 || form.elements.doubles.value==="") return;
-    const next=Solo501.commit(session,turn501.choice,turn501.used??3,Number(form.elements.doubles.value));
-    if(next===session)return;
-    const draft=turn501;
-    turn501=null;
-    return updateSession(next,'[name="score"]',"Beurt ingevoerd.").then(saved=>{
-      if(!saved && routeMode()===Solo501.mode && data.sessions[Solo501.mode]===session && !turn501)turn501=draft;
-    });
+    const score = form.elements.score.value;
+    return enter501Score(data.sessions[Solo501.mode], score === "" ? NaN : Number(score),
+      event.submitter?.hasAttribute("data-x01-bust"));
   }
   if (event.target.id === "race-form") {
     event.preventDefault();
@@ -1079,17 +1122,19 @@ document.addEventListener("click", (event) => {
     }
     if (button.hasAttribute("data-x01-score")) return enter501Score(session,Number(button.dataset.x01Score),false);
     if (turn501 && button.hasAttribute("data-x01-used")) {
-      turn501.used=Number(button.dataset.x01Used);
+      const used = Number(button.dataset.x01Used);
+      if (!turn501.choice.finishDarts.includes(used)) return;
+      turn501.used = used;
       render501Session(session);
-      play.querySelector('[name="doubles"]')?.focus({preventScroll:true});
       return;
     }
-    if (button.hasAttribute("data-x01-revise")) {
-      turn501=null;
+    if (turn501 && button.hasAttribute("data-x01-doubles")) return save501Prompt(session, Number(button.dataset.x01Doubles));
+    if (turn501 && button.hasAttribute("data-x01-back")) {
+      turn501.used = null;
       render501Session(session);
-      play.querySelector('[name="score"]')?.focus({preventScroll:true});
       return;
     }
+    if (button.hasAttribute("data-x01-revise")) return revise501(session);
     if (button.hasAttribute("data-x01-undo") || button.hasAttribute("data-undo")) {
       turn501=null;
       return updateSession(Training.undo(session),'[name="score"]',"Laatste beurt hersteld.");

@@ -555,3 +555,22 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .x01-quick .button { color:var(--gold-light); font-size:.9rem; }
 .x01-entry-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; }
 .x01-entry-actions .primary { min-width:8rem; }
+
+.x01-dialog {
+  width: min(26rem, calc(100% - 1.75rem));
+  max-height: calc(100% - 1.75rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--red);
+  border-radius: .9rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+.x01-dialog::backdrop { background: #000b; }
+.x01-dialog h2 { margin: 0 0 .55rem; font-size: clamp(1.1rem, 5vw, 1.45rem); }
+.x01-dialog-score { margin: 0 0 .65rem; color: var(--gold-light); font-weight: 750; }
+.x01-dialog-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin-block: .9rem; }
+.x01-dialog-choices .button { min-width: 0; min-height: 50px; padding: .35rem; font-size: 1.25rem; }
+.x01-dialog-choices .button:enabled { border-color: var(--gold); color: var(--gold-light); }
+.x01-dialog-choices .button:disabled { opacity: .45; cursor: default; }
+#prompt-501-status:empty { display: none; }
