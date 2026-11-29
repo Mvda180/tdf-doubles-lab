@@ -575,3 +575,6 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .x01-dialog-choices .button:enabled { border-color: var(--gold); color: var(--gold-light); }
 .x01-dialog-choices .button:disabled { opacity: .45; cursor: default; }
 #prompt-501-status:empty { display: none; }
+
+.discard-dialog button[value="discard"] { color: var(--danger); }
+.discard-dialog button[value="discard"]:hover:enabled { background: var(--danger-wash); border-color: var(--danger); }
