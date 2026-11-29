@@ -479,7 +479,7 @@ function scorePad501(remaining) {
       <input name="score" type="text" inputmode="none" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required>
     </label>
     <div class="x01-entry-grid">
-      ${quick([0,26,45,60],"links")}
+      ${quick([26,41,45,60],"links")}
       <div class="x01-keypad" role="group" aria-label="Numeriek toetsenbord">${digits.map(key => {
         const accessible = key === "clear" ? ' aria-label="Score wissen"' : key === "back" ? ' aria-label="Laatste cijfer wissen"' : "";
         const label = key === "clear" ? "C" : key === "back" ? "⌫" : key;
