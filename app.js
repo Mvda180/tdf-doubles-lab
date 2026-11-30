@@ -486,38 +486,16 @@ function render501Setup() {
 function scorePad501(remaining) {
   const quick = (scores, side) => `<div class="x01-quick x01-quick-${side}" role="group" aria-label="Snelscores ${side}">${scores.map(score =>
     `<button type="button" class="button" data-x01-score="${score}" aria-label="${score} direct invoeren">${score}</button>`).join("")}</div>`;
-  const digits = [1,2,3,4,5,6,7,8,9,"clear",0,"back"];
-  return `<form id="turn-501" class="x01-entry">
-    <div class="x01-entry-score">
-      <label for="x01-visit-score">Beurtscore</label>
-      <div class="x01-entry-input">
-        <input id="x01-visit-score" name="score" type="text" inputmode="none" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required>
-        <button class="button primary x01-enter" type="submit" aria-label="Beurtscore bevestigen"><span aria-hidden="true">↵</span></button>
-      </div>
-    </div>
+  return `<form id="turn-501" class="score-entry">
+    ${ScoreKeypad.field("x01-visit-score", "score", "Beurtscore", "Beurtscore bevestigen")}
     <div class="x01-entry-grid">
       ${quick([26,41,45,60],"links")}
-      <div class="x01-keypad" role="group" aria-label="Numeriek toetsenbord">${digits.map(key => {
-        const accessible = key === "clear" ? ' aria-label="Score wissen"' : key === "back" ? ' aria-label="Laatste cijfer wissen"' : "";
-        const label = key === "clear" ? "C" : key === "back" ? "⌫" : key;
-        return `<button type="button" class="button" data-x01-key="${key}"${accessible}>${label}</button>`;
-      }).join("")}</div>
+      ${ScoreKeypad.keys()}
       ${quick([81,100,140,180],"rechts")}
     </div>
     ${remaining<=181 ? '<div class="x01-entry-actions"><button class="button" type="submit" data-x01-bust formnovalidate>Bust</button></div>' : ""}
+    <p id="error-501" role="alert" class="hint" data-score-error></p>
   </form>`;
-}
-
-function edit501Score(input, key) {
-  if (key === "clear") {
-    input.value = "";
-    return;
-  }
-  if (key === "back") {
-    input.value = input.value.slice(0, -1);
-    return;
-  }
-  if (input.value.length < 3) input.value = (input.value + key).replace(/^0+(?=\d)/, "");
 }
 
 function render501Session(session) {
@@ -525,7 +503,7 @@ function render501Session(session) {
   const draft=turn501;
   const progress=`<div class="x01-score"><p>Leg ${info.legs.length+1} van ${session.legCount}</p><p class="target">${info.remaining}</p></div>`;
   play.innerHTML=intro(Solo501.mode,session.measurement?"501-meting · week "+session.measurement.week:"Solo · double-out",session.measurement)+
-    `<section class="panel">${progress}${scorePad501(info.remaining)}<p id="error-501" role="alert" class="hint"></p>
+    `<section class="panel">${progress}${scorePad501(info.remaining)}
     <div class="session-tools"><button class="quiet" type="button" data-x01-undo ${!session.attempts.length?"disabled":""}>Laatste beurt herstellen</button>
       <a class="quiet" href="${backFromExercise(Solo501.mode,session.measurement)}">Pauzeer</a>
       <button class="quiet" type="button" data-discard>Sessie afbreken</button></div>
@@ -740,10 +718,10 @@ function dartPicker() {
 }
 
 function visitScoreForm(selected = true) {
-  return `<form id="race-form"><label for="race-score">Je score met drie darts</label>
-    <input id="race-score" name="score" type="number" min="0" max="180" step="1" inputmode="numeric" required ${selected ? "" : "disabled"}>
-    <button class="button primary" type="submit" ${selected ? "" : "disabled"}>Beurt invoeren</button>
-    <p class="hint" id="race-error" role="status"></p>
+  return `<form id="race-form" class="score-entry">
+    ${ScoreKeypad.field("race-score", "score", "Je score met drie darts", "Beurt invoeren", selected)}
+    ${ScoreKeypad.keys(selected)}
+    <p class="hint" id="race-error" role="status" data-score-error></p>
   </form>`;
 }
 
@@ -1100,8 +1078,9 @@ document.addEventListener("submit", (event) => {
     event.preventDefault();
     const session = data.sessions[routeMode()];
     if (!session || !Training.isVisitScore(session.mode)) return;
-    const value = event.target.elements.score.valueAsNumber;
-    const next = Training.enterVisitScore(session, value);
+    const { value } = event.target.elements.score;
+    if (!/^[0-9]{1,3}$/.test(value)) return;
+    const next = Training.enterVisitScore(session, Number(value));
     if (next === session) {
       document.querySelector("#race-error").textContent = "Die score is met drie darts niet mogelijk.";
       return;
@@ -1149,11 +1128,6 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (session?.mode===Solo501.mode && !saving) {
-    if (button.hasAttribute("data-x01-key")) {
-      edit501Score(play.querySelector('[name="score"]'), button.dataset.x01Key);
-      play.querySelector("#error-501").textContent = "";
-      return;
-    }
     if (button.hasAttribute("data-x01-score")) return enter501Score(session,Number(button.dataset.x01Score),false);
     if (turn501 && button.hasAttribute("data-x01-used")) {
       const used = Number(button.dataset.x01Used);

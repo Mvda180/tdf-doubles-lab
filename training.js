@@ -223,8 +223,10 @@ const Training = (() => {
   ]));
   const isVisitScore = mode => ["scorerace", "scoringsvloer", "scorecontract"].includes(mode);
 
+  const isLegalVisitScore = score => legalVisitScores.has(score);
+
   function enterVisitScore(session, score) {
-    if (!isVisitScore(session.mode) || !legalVisitScores.has(score)) return session;
+    if (!isVisitScore(session.mode) || !isLegalVisitScore(score)) return session;
     const info = inspectScoring(session);
     if (info.done) return session;
     if (session.mode === "scoringsvloer") return append(session, { target: info.target, points: score, hit: score >= info.target });
@@ -511,7 +513,7 @@ const Training = (() => {
     return { attempts, hits, targets, measuredCheckouts, checkoutDarts };
   }
 
-  return { doubles, levels, modes, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterVisitScore, isVisitScore, scoringLevels, adjacent,
+  return { doubles, levels, modes, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterVisitScore, isVisitScore, isLegalVisitScore, scoringLevels, adjacent,
     recommend, start, inspect, mark, markVisit, scoreDart, toggleEntry, select, undo, result, readProgress, saveSession, summarize };
 })();
 

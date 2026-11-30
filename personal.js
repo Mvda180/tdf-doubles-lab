@@ -525,9 +525,9 @@ const PersonalTraining = (() => {
           (target ? '<p class="personal-target">' + html(label(target)) + '</p>' : '') +
           (active.metric === "accuracy" ? '<div class="personal-actions"><button type="button" class="button primary" data-own-action="hit">Raak</button>' +
             '<button type="button" class="button" data-own-action="miss" data-mark="miss">Mis</button></div>' :
-            '<form class="personal-form" data-form="points">' +
-            inputInt("points", "Score met drie pijlen", "", 0, 180) +
-            '<button class="button primary" type="submit">Beurt toevoegen</button></form>')) +
+            '<form class="score-entry" data-form="points">' +
+            ScoreKeypad.field("personal-visit-score", "points", "Score met drie pijlen", "Beurt toevoegen") +
+            ScoreKeypad.keys() + '</form>')) +
         '<div class="personal-actions personal-tools"><button type="button" class="button" data-own-action="undo"' +
         (entries.length ? '' : ' disabled') + '>Laatste invoer herstellen</button><button type="button" class="button" data-own-action="discard">Sessie afbreken</button></div>';
     }
@@ -712,7 +712,7 @@ const PersonalTraining = (() => {
         const draft = drafts.get(draftKey());
         if (form.dataset.form === "points" && draft?.exercise.metric === "points" && draft.entries.length < draft.exercise.count) {
           const value = values.get("points");
-          if (!integer(value, 0, 180) || !Training.isVisitScore(Number(value))) {
+          if (!/^[0-9]{1,3}$/.test(value) || !Training.isLegalVisitScore(Number(value))) {
             throw Error("Vul een mogelijke score met drie pijlen in.");
           }
           draft.entries.push(Number(value));
