@@ -610,3 +610,7 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 .warmup-status:empty { margin: 0; }
 .warmup-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1rem; }
 .warmup-501-link { display: inline-block; margin-block-start: 1rem; }
+
+.session-warmup > summary { cursor: pointer; color: var(--gold-light); font-weight: 650; }
+.session-warmup > ol { margin-block: .55rem; padding-inline-start: 1.45rem; }
+.session-warmup > p { margin: .4rem 0; }

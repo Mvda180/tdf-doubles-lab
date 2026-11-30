@@ -247,7 +247,43 @@ const PersonalTraining = (() => {
     });
   }
 
-  function legacyScheduleMarkup(plan, week, preview = false) {
+  function warmupMarkup(minutes, choices, personal, measure501) {
+    const choice = choices.find(item => item.startsWith("tdf:") || match(personal.exercise, item.slice(4)));
+    const id = choice?.slice(4);
+    const own = choice?.startsWith("own:") ? match(personal.exercise, id) : null;
+    const targets = own?.targets.filter(target => segment.test(target)).slice(0, 2).map(label) ?? [];
+    let focus = "Wissel na elke beurt tussen S20, S19 en S18. Neem telkens je gewone gooiroutine.";
+    if (measure501) {
+      focus = "Gooi een beurt op 20 en daarna op 19. Eindig op een dubbel die je vaak gebruikt.";
+    } else if (targets.length) {
+      focus = targets.length === 1 ? "Gooi rustig enkele beurten op " + targets[0] + "." :
+        "Wissel na elke beurt tussen " + targets.join(" en ") + ".";
+    } else if (id === "koudedoubles") {
+      focus = "Blijf op grote singles. Bewaar je eerste pijlen op dubbel voor Koude doubles.";
+    } else if (["bingo", "wissel", "leg", "sprint", "rescue"].includes(id)) {
+      focus = "Wissel na elke beurt tussen D20 en D16, of kies twee dubbels die je vaak gebruikt.";
+    } else if (["bullcontrole", "bullwissel", "bullkans"].includes(id)) {
+      focus = "Gooi één beurt op buitenbull (25), daarna één beurt op bull (50). Herhaal rustig.";
+    } else if (["singleroute", "singleswitch", "routekraker"].includes(id)) {
+      focus = "Gooi per beurt één pijl op S20, één op S19 en één op S3.";
+    } else if (Training.isScoring(id) || own?.metric === "points") {
+      focus = "Gooi een beurt op 20, daarna een beurt op 19. Kies per beurt het grote singlevak of de triple en hou je worpritme vast.";
+    }
+
+    const looseMinutes = Math.min(2, Math.floor(minutes / 2));
+    const switchMinutes = minutes >= 6 ? 2 : 0;
+    const steps = [
+      [looseMinutes, "Gooi ontspannen naar grote singlevakken. Neem na elke worp rustig je uitgangspositie opnieuw in."],
+      [switchMinutes, "Wissel tussen een groot singlevak bovenaan en onderaan het bord."],
+      [minutes - looseMinutes - switchMinutes, focus]
+    ];
+    return '<li><details class="session-warmup"><summary>' + html(minutes) + ' min inspelen · Bekijk opwarming</summary><ol>' +
+      steps.filter(([duration]) => duration > 0).map(([duration, instruction]) =>
+        '<li><strong>' + duration + ' min</strong> · ' + html(instruction) + '</li>').join("") +
+      '</ol><p class="hint">Maak je laatste beurt af. Deze worpen tellen niet mee voor je resultaat.</p></details></li>';
+  }
+
+  function legacyScheduleMarkup(plan, week, personal, preview = false) {
     const { advice } = plan;
     if (!advice?.goal || !Object.hasOwn(sessionBudgets, advice.minutes)) return "";
     const budget = sessionBudgets[advice.minutes];
@@ -260,7 +296,8 @@ const PersonalTraining = (() => {
           ? html(Training.modes[mode].title)
           : link('#speel/' + mode, Training.modes[mode].title, 'text-link')) + '</li>').join('') +
           (spare ? '<li>' + spare + ' min speling</li>' : '');
-      return '<li><strong>Sessie ' + (index + 1) + '</strong><ul><li>' + budget.warmup + ' min inspelen</li>' +
+      return '<li><strong>Sessie ' + (index + 1) + '</strong><ul>' +
+        warmupMarkup(budget.warmup, blocks.map(block => "tdf:" + block.mode), personal, measure) +
         content + '<li>' + budget.finish + ' min afronden</li></ul></li>';
     });
     return '<section class="panel"><h2>Planning voor week ' + week + '</h2><p class="hint">Speel de oefeningen op niveau ' +
@@ -309,8 +346,9 @@ const PersonalTraining = (() => {
       link(TrainingSchedule.measurementLink(plan,week.number),"Speel de 501-meting")) + '</li>' : '';
     const spare = session.measure501 ? 0 : session.minutes - session.warmup - session.finish -
       session.blocks.reduce((sum,block)=>sum+block.duration,0);
-    return '<li><strong>' + html(header) + (complete ? ' · afgerond' : '') + '</strong><ul><li>' + session.warmup +
-      ' min inspelen</li>' + blocks + check501 + (spare ? '<li>' + spare + ' min speling</li>' : '') +
+    return '<li><strong>' + html(header) + (complete ? ' · afgerond' : '') + '</strong><ul>' +
+      warmupMarkup(session.warmup, session.blocks.map(block => block.choice), progress.personal, session.measure501) +
+      blocks + check501 + (spare ? '<li>' + spare + ' min speling</li>' : '') +
       '<li>' + session.finish + ' min afronden</li></ul></li>';
   }
   function scheduledWeeks(plan, progress, preview = false) {
@@ -440,7 +478,7 @@ const PersonalTraining = (() => {
     });
     const info = '<div class="personal-meta">' + plan.weeks + ' weken · ' + plan.frequency + ' trainingsdagen per week</div>';
     return '<p>' + html(plan.goal) + '</p>' + info + (plan.advice ? adviceSummary(plan.advice) : '') +
-      (scheduled ? scheduledWeeks(plan,progress) : plan.advice ? legacyScheduleMarkup(plan,Math.max(1,Math.min(plan.weeks,current))) : '') +
+      (scheduled ? scheduledWeeks(plan,progress) : plan.advice ? legacyScheduleMarkup(plan,Math.max(1,Math.min(plan.weeks,current)),personal) : '') +
       '<section class="panel"><h2>Mijn oefeningen</h2><div class="personal-actions">' +
       exercises.join("") + '</div><p class="hint">Een trainingsdag telt zodra je minstens één oefening uit dit traject afrondt' +
       (plan.advice?.measureInSession ? ' of een geplande 501-meting op die dag bewaart.' : '.') + '</p></section>' +
