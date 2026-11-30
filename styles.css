@@ -578,3 +578,35 @@ button.target-chip[aria-pressed="true"] { color: var(--button-ink); background: 
 
 .discard-dialog button[value="discard"] { color: var(--danger); }
 .discard-dialog button[value="discard"]:hover:enabled { background: var(--danger-wash); border-color: var(--danger); }
+
+/* Warm-ups */
+.warmup-list .warmup-duration {
+  display: inline-block;
+  width: max-content;
+  padding: .18rem .54rem;
+  margin-inline-start: .3rem;
+  border-radius: 999px;
+  background: var(--red-wash);
+  color: var(--red-light);
+  font-size: .82rem;
+  white-space: nowrap;
+}
+
+.warmup-panel {
+  max-width: 42rem;
+  border-top: 2px solid var(--red);
+}
+
+.warmup-clock {
+  margin-block: 1.2rem .3rem;
+  color: var(--gold-light);
+  font-size: clamp(3rem, 12vw, 5rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.warmup-clock.is-expired, .warmup-status { color: var(--red-light); }
+.warmup-status:empty { margin: 0; }
+.warmup-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1rem; }
+.warmup-501-link { display: inline-block; margin-block-start: 1rem; }

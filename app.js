@@ -35,6 +35,8 @@ const scoringPage = document.querySelector("#scoring-page");
 const singlesPage = document.querySelector("#singles-page");
 const bullPage = document.querySelector("#bull-page");
 const personalPage = document.querySelector("#personal-page");
+const warmupPage = document.querySelector("#warmup-page");
+const warmupView = Warmup.mount(warmupPage);
 const pages = new Map([
   ["start", home],
   ["trainingen", trainingsPage],
@@ -43,6 +45,7 @@ const pages = new Map([
   ["trainingen/singles", singlesPage],
   ["trainingen/bull", bullPage],
   [PersonalTraining.path.slice(1), personalPage],
+  [Warmup.path.slice(1), warmupPage],
   ["voortgang", historyPage],
 ]);
 const announcements = document.querySelector("#announcements");
@@ -81,7 +84,10 @@ async function savePersonal(kind, entry, previous) {
   return true;
 }
 function setAccount(store, progress) {
-  if (accountStore !== store) personalView.clear();
+  if (accountStore !== store) {
+    personalView.clear();
+    warmupView.clear();
+  }
   accountStore = store;
   turn501 = null;
   data = progress ?? { ...Training.readProgress(null), personal: PersonalTraining.empty() };
@@ -468,7 +474,8 @@ function render501Setup() {
     <p class="hint">Bij een mogelijke finish vraagt de app hoeveel pijlen je echt naar de winnende dubbel of bull gooide. Bij uitgooien kies je ook hoeveel pijlen je die beurt gebruikte. Het checkoutpercentage is je aantal finishes gedeeld door je pijlen op dubbel. Een bust telt als drie pijlen.</p>
     <form id="start-501" class="x01-form">${measurement ? '<p>Voor de vaste meting speel je drie legs.</p>' :
       '<label>Aantal legs <input name="legs" type="number" min="1" max="'+Solo501.maxLegs+'" value="3" step="1" inputmode="numeric" required></label>'}
-      <button class="button primary" type="submit">Start 501</button></form></section>`;
+      <button class="button primary" type="submit">Start 501</button></form>
+    <a class="back-link warmup-501-link" href="${Warmup.wedstrijdLink(location.hash)}">Eerst opwarmen · Wedstrijdklaar (15 min)</a></section>`;
 }
 function scorePad501(remaining) {
   const quick = (scores, side) => `<div class="x01-quick x01-quick-${side}" role="group" aria-label="Snelscores ${side}">${scores.map(score =>
@@ -945,14 +952,17 @@ function route({ setup = false, focus = true } = {}) {
   const hash = location.hash.slice(1);
   const mode = routeMode();
   const personalRoute = location.hash.startsWith(PersonalTraining.path + "/");
-  const trainingPage = personalRoute ? personalPage : pages.get(hash) ?? home;
+  const warmupRoute = location.hash.startsWith(Warmup.path + "/");
+  const trainingPage = personalRoute ? personalPage : warmupRoute ? warmupPage : pages.get(hash) ?? home;
   const requestedPage = isMode(mode) ? play : trainingPage;
   const view = accountStore ? requestedPage : null;
   for (const page of pages.values()) page.hidden = page !== view;
   play.hidden = play !== view;
+  if (view !== warmupPage) warmupView.leave();
   if (!view) return;
 
-  const currentPage = view === personalPage ? PersonalTraining.path.slice(1) : hash;
+  const currentPage = view === personalPage ? PersonalTraining.path.slice(1) :
+    view === warmupPage ? Warmup.path.slice(1) : hash;
   const activeNav = view === play ? (mode === Solo501.mode ? "speel/solo501" : trainingReturnLink(mode).slice(1)) : currentPage;
   document.querySelectorAll("[data-nav]").forEach((link) => {
     if (link.dataset.nav === activeNav) link.setAttribute("aria-current", "page");
@@ -961,6 +971,7 @@ function route({ setup = false, focus = true } = {}) {
   if (view === home) renderHome();
   if (view === historyPage) renderHistory();
   if (view === personalPage) personalView.render(location.hash);
+  if (view === warmupPage) warmupView.render(location.hash);
   if (view === doublesPage) {
     document.querySelector("#training-cards").innerHTML = activityCards(doublesModes);
   }

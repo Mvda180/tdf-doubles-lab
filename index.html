@@ -10,13 +10,14 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/tdf-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/tdf-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=ben-je-zeker-dialog">
+  <link rel="stylesheet" href="./styles.css?v=opwarmen">
   <script defer src="./target-drills.js?v=singles-bull"></script>
   <script defer src="./solo501.js?v=solo501"></script>
   <script defer src="./training.js?v=solo501"></script>
   <script defer src="./schedule.js?v=solo501"></script>
   <script defer src="./personal.js?v=ben-je-zeker"></script>
-  <script defer src="./app.js?v=ben-je-zeker"></script>
+  <script defer src="./warmup.js?v=opwarmen"></script>
+  <script defer src="./app.js?v=opwarmen"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
@@ -132,6 +133,7 @@ TDF Trainings Lab</h1>
               <li><a href="#trainingen/scorend-vermogen" data-nav="trainingen/scorend-vermogen">Scorend vermogen</a></li>
               <li><a href="#trainingen/singles" data-nav="trainingen/singles">Singles</a></li>
               <li><a href="#trainingen/bull" data-nav="trainingen/bull">Bull</a></li>
+              <li><a href="#trainingen/opwarmen" data-nav="trainingen/opwarmen">Opwarmen</a></li>
               <li><a href="#speel/solo501" data-nav="speel/solo501">501 solo</a></li>
               <li><a href="#trainingen/mijn-trajecten" data-nav="trainingen/mijn-trajecten">Mijn trajecten</a></li>
             </ul>
@@ -199,6 +201,10 @@ TDF Trainings Lab</h1>
           <strong>Bull</strong>
           <span>Train buitenbull, bull en checkouts op 50.</span>
         </a>
+        <a class="category-link" href="#trainingen/opwarmen">
+          <strong>Opwarmen</strong>
+          <span>Speel je in met een begeleide opwarming van 5, 10 of 15 minuten.</span>
+        </a>
         <a class="category-link" href="#speel/solo501">
           <strong>501 solo</strong>
           <span>Kies je aantal legs en volg je gemiddelde, checkouts en pijlen per leg.</span>
@@ -232,6 +238,11 @@ TDF Trainings Lab</h1>
       <a class="back-link" href="#trainingen">Naar trainingen</a>
       <header class="section-heading"><h1 id="bull-title">Bull</h1></header>
       <div class="training-cards"></div>
+    </section>
+    <section id="warmup-page" class="inner-view category-page" aria-labelledby="warmup-title" hidden>
+      <a class="back-link" id="warmup-back" href="#trainingen">Naar trainingen</a>
+      <header class="section-heading"><h1 id="warmup-title">Opwarmen</h1></header>
+      <div id="warmup-content"></div>
     </section>
     <section id="personal-page" class="inner-view" aria-labelledby="personal-title" hidden>
       <a class="back-link" id="personal-back" href="#trainingen">Naar trainingen</a>
