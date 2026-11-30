@@ -294,8 +294,11 @@ const PersonalTraining = (() => {
     const header = 'Sessie ' + session.index + (session.date ? ' · ' + fmtDay(session.date) : '') + ' · ' + session.minutes + ' min';
     const blocks = session.blocks.map(block => {
       const exercise = gamesFor(plan,block,progress.personal);
-      if(!exercise)return '';
-      const done = !preview && TrainingSchedule.matchingRecords(plan,block,progress).length;
+      const record = !preview && TrainingSchedule.matchingRecords(plan,block,progress)[0];
+      if (!exercise) return record
+        ? '<li><strong>' + html(record.title) + '</strong><p class="hint">Afgerond</p></li>'
+        : '<li class="hint">Eigen training verwijderd.</li>';
+      const done = Boolean(record);
       const label = exercise.title + (block.benchmark ? ' · vaste meting' : '');
       return '<li><strong>' + html(label) + '</strong><br>' + html([exercise.volume, block.duration+' min', advisorLevels[block.level]].filter(Boolean).join(' · ')) +
         '<p class="hint">' + html(block.reason) + '</p>' + (preview ? '' : done ? '<span class="hint">Afgerond</span>' :
@@ -433,7 +436,7 @@ const PersonalTraining = (() => {
       const id = choice.slice(4);
       if (choice.startsWith("tdf:")) return link("#speel/" + id, Training.modes[id].title);
       const item = match(personal.exercise, id);
-      return item ? link(href("training", id), item.title) : "";
+      return item ? link(href("training", id), item.title) : '<span class="hint">Eigen training verwijderd</span>';
     });
     const info = '<div class="personal-meta">' + plan.weeks + ' weken · ' + plan.frequency + ' trainingsdagen per week</div>';
     return '<p>' + html(plan.goal) + '</p>' + info + (plan.advice ? adviceSummary(plan.advice) : '') +
@@ -545,7 +548,9 @@ const PersonalTraining = (() => {
           planForm(null, personal.exercise, false, proposal);
       } else if (view === "training" && selected) {
         title.textContent = selected.title;
-        body.innerHTML = link(href("training-bewerken", id), "Bewerk training", "text-link") +
+        body.innerHTML = '<div class="personal-actions">' +
+          link(href("training-bewerken", id), "Bewerk training", "text-link") +
+          '<button class="button" type="button" data-mark="miss" data-own-action="delete">Training verwijderen</button></div>' +
           (scheduledExercise?.done ? '<p>Deze geplande oefening is afgerond.</p>' : exerciseView(selected, personal, drafts.get(draftKey())));
       } else if (view === "traject" && selected) {
         title.textContent = selected.title;
@@ -562,12 +567,14 @@ const PersonalTraining = (() => {
         if (view) status.textContent = "Deze training of dit traject is niet beschikbaar op je account.";
       }
     }
-    async function persist(kind, entry, previous, success) {
+    async function persist(kind, entry, previous, success, options) {
       const source = hash;
       busy = true;
       body.inert = true;
       try {
-        if (await save(kind, entry, previous) && location.hash === source) success();
+        const saved = await save(kind, entry, previous, options);
+        if (saved && location.hash === source) success();
+        return saved;
       } catch (error) {
         if (location.hash === source) showError(error);
       } finally {
@@ -675,6 +682,29 @@ const PersonalTraining = (() => {
     root.addEventListener("click", async event => {
       const action = event.target.closest("[data-own-action]")?.dataset.ownAction;
       if (!action || busy || page !== "training" || !selected) return;
+      if (action === "delete") {
+        const exercise = selected;
+        const source = hash;
+        const personal = getProgress().personal;
+        const inPlan = personal.plan.some(plan => plan.choices.includes("own:" + exercise.id));
+        const hasDraft = [...drafts.values()].some(draft => draft.exercise.id === exercise.id);
+        const message = 'Wil je “' + exercise.title + '” verwijderen? Bewaarde resultaten blijven in Mijn vooruitgang.' +
+          (hasDraft ? " Een onafgeronde sessie van deze training gaat verloren." : "") +
+          (inPlan ? " Je kunt deze training in je traject vervangen via Bewerk traject." : "");
+        if (!await confirmDiscard(message, "Training verwijderen")) return;
+        if (hash !== source || location.hash !== source || selected !== exercise || busy) return;
+        const removed = await persist("exercise", exercise, exercise, () => {
+          location.hash = path;
+        }, { remove: true });
+        if (removed) {
+          for (const [key, draft] of drafts) {
+            if (draft.exercise.id === exercise.id) drafts.delete(key);
+          }
+          announce("Training verwijderd.");
+          if (location.hash.startsWith(path + "/")) render(location.hash);
+        }
+        return;
+      }
       const key = draftKey();
       if (scheduledExercise?.done) return;
       if (action === "start") {

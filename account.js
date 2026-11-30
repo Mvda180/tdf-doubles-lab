@@ -205,18 +205,33 @@ function storeFor(uid) {
       }, resetId);
     }
   };
-  const savePersonal = (kind, entry, previous) => writeProgress(async tx => {
+  const savePersonal = (kind, entry, previous, { remove = false } = {}) => writeProgress(async tx => {
     const ref = doc(sessions, personalDocId(kind, entry.id));
     if (kind === "exercise" || kind === "plan") {
-      const current = (await tx.get(ref)).data()?.payload;
-      if ((current ? JSON.parse(current).revision : undefined) !== previous?.revision) throw Error("conflict");
+      const snapshot = await tx.get(ref);
+      const current = JSON.parse(snapshot.data()?.payload ?? "null");
+      if (current?.revision !== previous?.revision || Boolean(current) !== Boolean(previous)) throw Error("conflict");
+      if (remove) {
+        tx.delete(ref);
+        return;
+      }
+    }
+    if (kind === "plan") {
+      const ownChoices = entry.choices.filter(choice => choice.startsWith("own:"));
+      const exercises = await Promise.all(ownChoices.map(choice =>
+        tx.get(doc(sessions, personalDocId("exercise", choice.slice(4))))));
+      if (exercises.some(exercise => !exercise.exists())) throw Error("conflict");
     }
     if (kind === "measure") {
       const planDoc = await tx.get(doc(sessions, personalDocId("plan", entry.plan)));
       const plan = JSON.parse(planDoc.data()?.payload ?? "null");
       if (plan?.start !== entry.start || entry.week > plan.weeks) throw Error("conflict");
     }
-    if (kind === "result" && (await tx.get(ref)).exists()) return;
+    if (kind === "result") {
+      if ((await tx.get(ref)).exists()) return;
+      const exercise = await tx.get(doc(sessions, personalDocId("exercise", entry.exercise)));
+      if (!exercise.exists()) throw Error("conflict");
+    }
     tx.set(ref, { payload: JSON.stringify(entry) });
   }, loadedReset);
   return {load,save,discard,reset,hasReset,savePersonal,async importProgress(old) {

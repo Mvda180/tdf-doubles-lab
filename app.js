@@ -69,18 +69,19 @@ let turn501 = null;
 const personalView = PersonalTraining.mount(personalPage, () => data, savePersonal, message => {
   announcements.textContent = message;
 }, confirmDiscard);
-async function savePersonal(kind, entry, previous) {
+async function savePersonal(kind, entry, previous, { remove = false } = {}) {
   const store = accountStore;
   if (!store) return false;
   try {
-    await store.savePersonal(kind, entry, previous);
+    await store.savePersonal(kind, entry, previous, { remove });
   } catch (error) {
     if (error.message === "conflict") throw error;
-    throw Error("Gegevens konden niet worden bewaard. Controleer je verbinding en probeer opnieuw.");
+    throw Error(remove ? "De training kon niet worden verwijderd. Controleer je verbinding en probeer opnieuw." :
+      "Gegevens konden niet worden bewaard. Controleer je verbinding en probeer opnieuw.");
   }
   if (accountStore !== store) return false;
   const items = data.personal[kind].filter(item => item.id !== entry.id);
-  data.personal[kind] = [...items, entry];
+  data.personal[kind] = remove ? items : [...items, entry];
   return true;
 }
 function setAccount(store, progress) {
@@ -1029,10 +1030,11 @@ async function begin(mode, level, restart = false, slot = null) {
   document.querySelector("#play-title").focus({ preventScroll: true });
 }
 
-function confirmDiscard(message) {
+function confirmDiscard(message, actionLabel = "Sessie afbreken") {
   const dialog = document.querySelector("#discard-dialog");
   if (dialog.open) return Promise.resolve(false);
   dialog.querySelector("#discard-message").textContent = message;
+  dialog.querySelector('button[value="discard"]').textContent = actionLabel;
   dialog.returnValue = "cancel";
   dialog.showModal();
   return new Promise(resolve => {

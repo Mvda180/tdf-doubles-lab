@@ -172,7 +172,9 @@ const TrainingSchedule = (() => {
   }
   function nextSession(plan,progress) {
     for(const week of plan.schedule.weeks) {
-      const session=week.sessions.find(item=>!complete(plan,week,item,progress));
+      const session=week.sessions.find(item=>item.measure501 ? !complete(plan,week,item,progress) :
+        item.blocks.some(block=>!matchingRecords(plan,block,progress).length &&
+          (block.choice.startsWith("tdf:") || progress.personal.exercise.some(exercise=>block.choice==="own:"+exercise.id))));
       if(session)return {week,session};
     }
     return null;

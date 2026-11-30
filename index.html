@@ -14,17 +14,17 @@
   <script defer src="./target-drills.js?v=singles-bull"></script>
   <script defer src="./solo501.js?v=solo501"></script>
   <script defer src="./training.js?v=solo501"></script>
-  <script defer src="./schedule.js?v=solo501"></script>
-  <script defer src="./personal.js?v=ben-je-zeker"></script>
+  <script defer src="./schedule.js?v=eigen-training-verwijderen"></script>
+  <script defer src="./personal.js?v=eigen-training-verwijderen"></script>
   <script defer src="./warmup.js?v=opwarmen"></script>
-  <script defer src="./app.js?v=opwarmen"></script>
+  <script defer src="./app.js?v=eigen-training-verwijderen"></script>
   <script type="module">
     if (location.protocol === "http:" && !["localhost","127.0.0.1"].includes(location.hostname)) {
       const secure = new URL(location.href);
       secure.protocol = "https:";
       location.replace(secure);
     } else {
-      import("./account.js?v=spelerskaart-home").catch(() => {
+      import("./account.js?v=eigen-training-verwijderen").catch(() => {
         document.getElementById("auth-status").textContent = "Aanmelden kon niet laden. Controleer je verbinding en vernieuw de pagina.";
       });
     }
