@@ -76,7 +76,7 @@ async function savePersonal(kind, entry, previous, { remove = false } = {}) {
     await store.savePersonal(kind, entry, previous, { remove });
   } catch (error) {
     if (error.message === "conflict") throw error;
-    throw Error(remove ? "De training kon niet worden verwijderd. Controleer je verbinding en probeer opnieuw." :
+    throw Error(remove ? "Verwijderen is mislukt. Controleer je verbinding en probeer opnieuw." :
       "Gegevens konden niet worden bewaard. Controleer je verbinding en probeer opnieuw.");
   }
   if (accountStore !== store) return false;
@@ -408,12 +408,17 @@ function trainingReturnLink(mode) {
   return isScoring(mode) ? "#trainingen/scorend-vermogen" : "#trainingen/doubles";
 }
 
+function linkedPlan(scheduleLink) {
+  return scheduleLink && data.personal.plan.find(plan => plan.id === scheduleLink.planId);
+}
+
 function backFromExercise(mode, scheduleLink) {
-  return scheduleLink ? TrainingSchedule.planHash(scheduleLink.planId) : trainingReturnLink(mode);
+  const plan = linkedPlan(scheduleLink);
+  return plan ? TrainingSchedule.planHash(plan.id) : trainingReturnLink(mode);
 }
 
 function exerciseBackLabel(mode, scheduleLink) {
-  return scheduleLink ? "Naar mijn trainingsschema" : mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen";
+  return linkedPlan(scheduleLink) ? "Naar mijn trainingsschema" : mode === "test" ? "Naar het hoofdscherm" : "Naar oefeningen";
 }
 
 function intro(mode, subtitle, scheduleLink) {

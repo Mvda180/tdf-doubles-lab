@@ -554,7 +554,10 @@ const PersonalTraining = (() => {
           (scheduledExercise?.done ? '<p>Deze geplande oefening is afgerond.</p>' : exerciseView(selected, personal, drafts.get(draftKey())));
       } else if (view === "traject" && selected) {
         title.textContent = selected.title;
-        body.innerHTML = link(href("traject-bewerken", id), "Bewerk traject", "text-link") + planView(selected, getProgress());
+        body.innerHTML = '<div class="personal-actions">' +
+          link(href("traject-bewerken", id), "Bewerk traject", "text-link") +
+          '<button class="button" type="button" data-mark="miss" data-own-action="delete">Traject verwijderen</button></div>' +
+          planView(selected, getProgress());
       } else if (view === "nieuw-traject" || view === "nieuw-traject-50-70" || (view === "traject-bewerken" && selected)) {
         title.textContent = selected ? "Traject bewerken" : "Nieuw verbetertraject";
         body.innerHTML = planForm(selected, personal.exercise, view === "nieuw-traject-50-70");
@@ -681,30 +684,34 @@ const PersonalTraining = (() => {
     });
     root.addEventListener("click", async event => {
       const action = event.target.closest("[data-own-action]")?.dataset.ownAction;
-      if (!action || busy || page !== "training" || !selected) return;
-      if (action === "delete") {
-        const exercise = selected;
+      if (!action || busy || !selected) return;
+      if (action === "delete" && (page === "training" || page === "traject")) {
+        const item = selected;
         const source = hash;
-        const personal = getProgress().personal;
-        const inPlan = personal.plan.some(plan => plan.choices.includes("own:" + exercise.id));
-        const hasDraft = [...drafts.values()].some(draft => draft.exercise.id === exercise.id);
-        const message = 'Wil je “' + exercise.title + '” verwijderen? Bewaarde resultaten blijven in Mijn vooruitgang.' +
-          (hasDraft ? " Een onafgeronde sessie van deze training gaat verloren." : "") +
+        const kind = page === "traject" ? "plan" : "exercise";
+        const actionLabel = kind === "plan" ? "Traject verwijderen" : "Training verwijderen";
+        const belongsToItem = (key, draft) => kind === "plan" ? key.startsWith(item.id + "/") : draft.exercise.id === item.id;
+        const hasDraft = [...drafts].some(([key, draft]) => belongsToItem(key, draft));
+        const inPlan = kind === "exercise" &&
+          getProgress().personal.plan.some(plan => plan.choices.includes("own:" + item.id));
+        const message = 'Wil je “' + item.title + '” definitief verwijderen? Bewaarde resultaten blijven in Mijn vooruitgang.' +
+          (hasDraft ? " Onafgeronde eigen oefeningen gaan verloren." : "") +
           (inPlan ? " Je kunt deze training in je traject vervangen via Bewerk traject." : "");
-        if (!await confirmDiscard(message, "Training verwijderen")) return;
-        if (hash !== source || location.hash !== source || selected !== exercise || busy) return;
-        const removed = await persist("exercise", exercise, exercise, () => {
+        if (!await confirmDiscard(message, actionLabel)) return;
+        if (hash !== source || location.hash !== source || selected !== item || busy) return;
+        const removed = await persist(kind, item, item, () => {
           location.hash = path;
         }, { remove: true });
         if (removed) {
           for (const [key, draft] of drafts) {
-            if (draft.exercise.id === exercise.id) drafts.delete(key);
+            if (belongsToItem(key, draft)) drafts.delete(key);
           }
-          announce("Training verwijderd.");
+          announce(kind === "plan" ? "Traject verwijderd." : "Training verwijderd.");
           if (location.hash.startsWith(path + "/")) render(location.hash);
         }
         return;
       }
+      if (page !== "training") return;
       const key = draftKey();
       if (scheduledExercise?.done) return;
       if (action === "start") {
