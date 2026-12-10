@@ -900,11 +900,34 @@ function renderSession(session) {
     <button class="quiet" type="button" data-discard>Sessie afbreken</button></div></section>`;
 }
 
+function twentyGoalResult(record) {
+  return `<p><strong>${record.goalMet ? "Niveau gehaald" : "Niveau nog niet gehaald"}</strong> · ${levelSummary(record.mode, record.level, levels[record.level])}.</p>`;
+}
+
+function showTwentyResult(record) {
+  play.insertAdjacentHTML("beforeend", `<dialog class="x01-dialog" aria-labelledby="twenty-result-title"
+    aria-describedby="twenty-result-total" id="twenty-result-dialog">
+    <h2 id="twenty-result-title">100 darts voltooid</h2>
+    <p id="twenty-result-total" class="x01-dialog-score">${record.hits}/${record.darts} op 20 · ${rate(record.hits, record.darts)} raak</p>
+    ${twentyBreakdown(record.segments)}
+    ${twentyGoalResult(record)}
+    <form method="dialog" class="button-row">
+      <button class="button primary" type="submit" autofocus>Sluiten</button>
+    </form>
+  </dialog>`);
+  const dialog = play.querySelector("#twenty-result-dialog");
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    play.querySelector("#play-title")?.focus({ preventScroll: true });
+  }, { once: true });
+  dialog.showModal();
+}
+
 function renderResult(record) {
   let detail;
   switch (record.mode) {
     case "honderd20":
-      detail = `<p><strong>${record.goalMet ? "Niveau gehaald" : "Niveau nog niet gehaald"}</strong> · ${levelSummary(record.mode, record.level, levels[record.level])}.</p>`;
+      detail = twentyGoalResult(record);
       break;
     case "burenlek":
     case "scoringsvloer":
@@ -1080,8 +1103,13 @@ async function updateSession(next, control, message) {
   if (!next.pending?.length && control.startsWith("[data-dart")) multiplier = "S";
   renderSession(next);
   const info = Training.inspect(next);
+  const record = info.done ? data.records.find(record => record.id === next.id) : null;
+  if (record?.mode === "honderd20") {
+    showTwentyResult(record);
+    return true;
+  }
   announcements.textContent = info.done
-    ? `Sessie afgerond. ${scoreText(data.records.find((record) => record.id === next.id))}.`
+    ? `Sessie afgerond. ${scoreText(record)}.`
     : next.mode === "scorerace" ? `${message} Stand ${info.score} tegen ${info.rival}.`
       : next.mode === Solo501.mode ? `${message} ${info.remaining} over.`
       : next.mode === "honderd20" || Training.isVisitScore(next.mode) ? message
