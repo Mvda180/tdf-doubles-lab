@@ -54,7 +54,7 @@ const dateFormat = new Intl.DateTimeFormat("nl-BE", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
 const doublesModes = ["bingo", "rescue", "sprint", "wissel", "leg", "koudedoubles"];
-const scoringModes = ["groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract"];
+const scoringModes = ["honderd20", "groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract"];
 const previousScoringModes = ["scoreblokken", "scorewissel", "scoreladder"];
 const percentFormat = new Intl.NumberFormat("nl-BE", { style: "percent", maximumFractionDigits: 1 });
 const decimalFormat = new Intl.NumberFormat("nl-BE", { maximumFractionDigits: 1 });
@@ -182,6 +182,7 @@ function scoreText(record) {
     case "bingo": return `${record.hits}/${record.targetCount} doubles`;
     case "rescue": return `${record.hits}/6 finishes`;
     case "burenlek": return `${record.hits}/36 op doel`;
+    case "honderd20": return `${record.hits}/${record.darts} op 20 · ${record.segments.T20} triples`;
     case "scoringsvloer": return `Vloer ${decimalFormat.format(record.floor)} punten`;
     case "scorecontract": return `${record.earned}/50 spelpunten`;
     case "koudedoubles": return `${record.hits}/18 eerste darts raak`;
@@ -269,9 +270,28 @@ function targetDrillDetails(records, mode, label) {
       ${actual ? `<td>${actualText(key, row.actual)}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
+function twentyBreakdown(segments) {
+  return `<ul class="result-breakdown" aria-label="Pijlen per vak">${["S20", "D20", "T20", "0"].map(dart =>
+    `<li><strong>${dart === "0" ? "Mis" : dart}</strong><span>${segments[dart]}</span></li>`).join("")}</ul>`;
+}
+
 function scoreDetails(records, mode, label) {
   if (!records.length) return "";
   if (mode === Solo501.mode) return stats501(records);
+  if (mode === "honderd20") {
+    const totals = { S20: 0, D20: 0, T20: 0, "0": 0 };
+    let darts = 0;
+    let hits = 0;
+    let achieved = 0;
+    for (const record of records) {
+      darts += record.darts;
+      hits += record.hits;
+      achieved += Number(record.goalMet);
+      for (const dart of Object.keys(totals)) totals[dart] += record.segments[dart];
+    }
+    return `<p>${hits}/${darts} op 20 · ${rate(hits, darts)} · ${achieved}/${records.length} sessies met niveau gehaald</p>`
+      + twentyBreakdown(totals);
+  }
   if (TargetDrills.category(mode)) return targetDrillDetails(records, mode, label);
   if (isScoring(mode)) {
     const visits = records.reduce((total, record) => total + record.visits, 0);
@@ -428,6 +448,10 @@ function intro(mode, subtitle, scheduleLink) {
 
 function levelSummary(mode, id, level) {
   if (TargetDrills.category(mode)) return TargetDrills.levelText(mode, id);
+  if (mode === "honderd20") {
+    const { hits, triples } = Training.twentyGoals[id];
+    return `Minstens ${hits} op 20, waarvan ${triples} in T20`;
+  }
   const scoring = Training.scoringLevels[id];
   if (mode === "burenlek") return `${id === "uitdaging" ? "Triples " : "Nummers "}${scoring.neighbors.join(" · ")}`;
   if (mode === "scoringsvloer") return `Vloerdoel ${scoring.floor} punten`;
@@ -662,6 +686,7 @@ function currentDarts(darts, limit) {
 function lastEntry(session) {
   const last = session.attempts.at(-1);
   if (!last) return "";
+  if (session.mode === "honderd20") return `Laatste pijl: ${Training.twentySegments[last.dart]}`;
   if (TargetDrills.finishes.has(session.mode)) {
     const outcome = { finish: last.points + " spelpunten", bust: "ongeldige checkout", "wrong-route": "verplichte finish niet meer mogelijk", miss: "niet uitgegooid" };
     return `Laatste poging ${last.target} · ${outcome[last.outcome]} · ${last.darts.join(" · ")}`;
@@ -755,6 +780,13 @@ function renderSession(session) {
   let controls;
   if (TargetDrills.category(mode)) controls = targetDrillControls(mode, info);
   else switch (mode) {
+    case "honderd20":
+      controls = meter(`Pijl ${info.count + 1} van ${info.max}`, `${info.hits} op 20 · ${info.segments.T20} triples`, info.count, info.max) +
+        `<p>${levelSummary(mode, level, levels[level])}.</p>` + twentyBreakdown(info.segments) +
+        `<div class="score-buttons" role="group" aria-label="Geraakt vak">${["S20", "D20", "T20", "0"].map(dart =>
+          `<button class="button ${dart === "0" ? "" : "primary"}" type="button" data-dart="${dart}">${Training.twentySegments[dart]}</button>`
+        ).join("")}</div>`;
+      break;
     case "burenlek":
       controls = meter(`Beurt ${info.count + 1} van ${info.max}`, `Dart ${info.pending.length + 1} van 3`, info.count, info.max) +
         `<p class="target">${level === "uitdaging" ? "T" : ""}${info.target}</p><p>Directe buurvakken: ${info.neighbors.join(" en ")}.</p>` +
@@ -871,6 +903,9 @@ function renderSession(session) {
 function renderResult(record) {
   let detail;
   switch (record.mode) {
+    case "honderd20":
+      detail = `<p><strong>${record.goalMet ? "Niveau gehaald" : "Niveau nog niet gehaald"}</strong> · ${levelSummary(record.mode, record.level, levels[record.level])}.</p>`;
+      break;
     case "burenlek":
     case "scoringsvloer":
     case "scorecontract":
@@ -1049,7 +1084,7 @@ async function updateSession(next, control, message) {
     ? `Sessie afgerond. ${scoreText(data.records.find((record) => record.id === next.id))}.`
     : next.mode === "scorerace" ? `${message} Stand ${info.score} tegen ${info.rival}.`
       : next.mode === Solo501.mode ? `${message} ${info.remaining} over.`
-      : Training.isVisitScore(next.mode) ? message
+      : next.mode === "honderd20" || Training.isVisitScore(next.mode) ? message
       : isScoring(next.mode) ? `${message} ${info.visitPoints} punten in de huidige beurt.`
       : TargetDrills.finishes.has(next.mode) ? `${message} ${info.remaining} over.`
       : TargetDrills.category(next.mode) ? message
@@ -1057,7 +1092,7 @@ async function updateSession(next, control, message) {
       : `${message} Volgend doel ${doubleLabel(info.target)}.`;
   const nextControl = play.querySelector(control);
   (nextControl?.disabled ? null : nextControl)?.focus({ preventScroll: true });
-  if (!nextControl || nextControl.disabled) play.querySelector(info.done ? "#play-title" : "[data-mark], [data-multiplier]")?.focus({ preventScroll: true });
+  if (!nextControl || nextControl.disabled) play.querySelector(info.done ? "#play-title" : "[data-mark], [data-multiplier], [data-dart]")?.focus({ preventScroll: true });
   return true;
 }
 
