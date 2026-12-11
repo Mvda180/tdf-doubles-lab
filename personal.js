@@ -11,7 +11,7 @@ const PersonalTraining = (() => {
   const number = new Intl.NumberFormat("nl-BE", { maximumFractionDigits: 1 });
   const integer = (value, min, max) => Number.isInteger(Number(value)) && String(value).trim() !== "" &&
     Number(value) >= min && Number(value) <= max;
-  const available = ["bingo","rescue","sprint","wissel","leg","koudedoubles",
+  const available = ["honderd20","bingo","rescue","sprint","wissel","leg","koudedoubles",
     "groepering","blokkade","scorerace","burenlek","scoringsvloer","scorecontract", ...TargetDrills.keys("singles"), ...TargetDrills.keys("bull")];
   const segment = /^(?:[SDT](?:[1-9]|1\d|20)|25|BULL)$/;
   const label = value => value === "BULL" ? "Bull (50)" : value === "25" ? "Buitenbull (25)" : value;
@@ -184,7 +184,7 @@ const PersonalTraining = (() => {
     60: { warmup: 6, finish: 4, maxBlocks: 4 }
   };
   const trainingMinutes = { bingo: 6, rescue: 6, singleroute: 6, wissel: 12, blokkade: 12 };
-  const defaultAdvisor = { goal: "average", level: "auto", frequency: 3, weeks: 6, minutes: 30, baseline: "", target: "", measureInSession: false, weekdays: [] };
+  const defaultAdvisor = { goal: "average", focus: "unknown", level: "auto", frequency: 3, weeks: 6, minutes: 30, baseline: "", target: "", measureInSession: false, weekdays: [] };
 
   function advise(settings, progress) {
     const goal = Object.hasOwn(advisorGoals, settings.goal) ? advisorGoals[settings.goal] : null;
@@ -216,10 +216,13 @@ const PersonalTraining = (() => {
     const title = baseline !== null && target !== null
       ? "Van " + number.format(baseline) + " naar " + number.format(target) + " gemiddeld" : goal.label;
     const protocol = TrainingSchedule.protocols[settings.goal];
-    const choices = [...new Set([protocol.measure, ...protocol.core, ...protocol.extra, ...goal.plans[level]].filter(Boolean))];
+    const focus = settings.goal === "average" ? TrainingSchedule.averageFocus(settings.focus ?? "unknown") : null;
+    const focusModes = focus ? [focus.measure, ...focus.core, ...(settings.focus === "unknown" || settings.focus == null ? ["koudedoubles"] : [])] : [];
+    const choices = [...new Set([...focusModes, protocol.measure, ...protocol.core, ...protocol.extra, ...goal.plans[level]].filter(Boolean))];
     return { title, goal: goal.label, start, weeks, frequency, baseline, target,
       choices: choices.map(id => "tdf:" + id),
-      advice: { level, minutes, weekdays, reason: goal.reason, goal: settings.goal,
+      advice: { level, minutes, weekdays, reason: focus?.reason ?? goal.reason, goal: settings.goal,
+        ...(focus ? { focus: settings.focus ?? "unknown" } : {}),
         measureInSession: settings.goal === "average" && minutes === 60 && settings.measureInSession } };
   }
 
@@ -266,6 +269,8 @@ const PersonalTraining = (() => {
       focus = "Gooi één beurt op buitenbull (25), daarna één beurt op bull (50). Herhaal rustig.";
     } else if (["singleroute", "singleswitch", "routekraker"].includes(id)) {
       focus = "Gooi per beurt één pijl op S20, één op S19 en één op S3.";
+    } else if (id === "honderd20") {
+      focus = "Gooi rustig beurten naar het 20-vak. Wissel tussen het grote singlevak en T20.";
     } else if (Training.isScoring(id) || own?.metric === "points") {
       focus = "Gooi een beurt op 20, daarna een beurt op 19. Kies per beurt het grote singlevak of de triple en hou je worpritme vast.";
     }
@@ -372,6 +377,9 @@ const PersonalTraining = (() => {
   function metricLabel(measure) {
     if(measure.kind==='501')return number.format(measure.value);
     if(measure.kind==='scoringsvloer')return number.format(measure.value)+' punten';
+    if(measure.kind==='honderd20')return measure.value+'/100 T20 · '+measure.record.hits+'/100 op 20';
+    if(measure.kind==='groepering')return measure.value+'/'+measure.record.visits+' groepjes';
+    if(measure.kind==='singleroute')return measure.value+'/'+measure.record.rounds+' eerste singles raak';
     if(measure.kind==='bullcontrole') {
       const rows=measure.record.drillRows;
       return '25: '+rows["25"].hits+'/12 · 50: '+rows.Bull.hits+'/12';
@@ -386,6 +394,46 @@ const PersonalTraining = (() => {
     return (measures[0].kind==='501' ? '501-gemiddelde: ' : 'Vaste meting: ')+base+last+
       (measures[0].kind==='501' && plan.target!==null ? ' · doel '+number.format(plan.target) : '');
   }
+  function averageSkillTip(plan,progress) {
+    if (!TrainingSchedule.averageFocus(plan.advice.focus)) return '';
+    const groups = new Map();
+    for (const measure of TrainingSchedule.skillMeasurements(plan,progress)) {
+      const key = measure.kind + "/" + measure.record.level;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(measure);
+    }
+    const label = measure => metricLabel(measure);
+    const rows = [...groups.values()].map(items => {
+      const first = items[0];
+      const last = items.at(-1);
+      const values = items.length === 1 ? 'Nulmeting ' + label(first) : label(first) + ' → ' + label(last);
+      return '<li><strong>' + html(Training.modes[first.kind].title + ' · ' + advisorLevels[first.record.level]) + '</strong> · ' + html(values) + '</li>';
+    });
+    let focusTip = '';
+    if (plan.advice.focus === "unknown") {
+      const scoring = [...groups.values()].find(items=>items[0].kind==="scoringsvloer")?.[0];
+      const doubles = [...groups.values()].find(items=>items[0].kind==="koudedoubles")?.[0];
+      if (scoring?.record.goal > 0 && doubles) {
+        const doubleReference = {start:6,groei:9,uitdaging:12}[doubles.record.level];
+        const focus = scoring.value/scoring.record.goal <= doubles.value/doubleReference ? "scoring" : "dubbels";
+        focusTip = '<p>Voorlopige focus op <strong>' + focus + '</strong>. Die meting ligt relatief het verst onder haar richtwaarde, of het minst erboven. Gebruik dit als vertrekpunt bij een nieuw advies.</p>';
+      } else {
+        focusTip = '<p>Rond beide nulmetingen af voor een eerste advies over scoring en dubbels.</p>';
+      }
+    }
+    const thresholds = {scoringsvloer:5,honderd20:2,groepering:2,singleroute:2,koudedoubles:3};
+    const next = TrainingSchedule.levels[TrainingSchedule.levels.indexOf(plan.advice.level)+1];
+    const candidate = next && TrainingSchedule.levels.indexOf(plan.advice.applicationLevel) <= TrainingSchedule.levels.indexOf(plan.advice.level) &&
+      [...groups.values()].find(items => items.length>=3 && items[0].record.level===plan.advice.level &&
+        items.slice(-2).every(item=>item.value>=items[0].value+thresholds[item.kind] &&
+          (item.kind!=="honderd20" || item.record.hits>=items[0].record.hits)));
+    const levelTip = candidate ? '<p>Je laatste twee metingen van <strong>' + html(Training.modes[candidate[0].kind].title) +
+      '</strong> liggen boven je nulmeting. Probeer ' + html(advisorLevels[next]) +
+      ' voor je toepassingsoefeningen via Bewerk traject. Je vaste meting blijft op hetzelfde niveau.</p>' : '';
+    return (rows.length ? '<h3>Voortgang op je trainingsfocus</h3><ul>' + rows.join('') + '</ul>' : '') + focusTip + levelTip +
+      '<details><summary>Wanneer kan ik een niveau hoger?</summary><p>Vergelijk je nulmeting met je twee laatste metingen op hetzelfde niveau. Per meting gebruiken we als richtwaarde minstens 5 punten extra op je scoringsvloer, 2 extra triples bij minstens evenveel treffers op de 20, 2 extra groepjes, 2 extra geraakte eerste singles of 3 extra dubbels. Je 501-gemiddelde over drie legs blijft een aparte controle.</p></details>';
+  }
+
   function scheduleTip(plan,progress) {
     const comparable=TrainingSchedule.comparable(plan,progress);
     const summary=scheduleSummary(plan,progress);
@@ -394,6 +442,7 @@ const PersonalTraining = (() => {
       TrainingSchedule.levels.indexOf(plan.advice.applicationLevel) <= TrainingSchedule.levels.indexOf(plan.advice.level);
     const nextLevel=TrainingSchedule.levels[TrainingSchedule.levels.indexOf(plan.advice.level)+1];
     return (summary ? '<p><strong>'+html(summary)+'</strong></p>' : '') +
+      (plan.schedule.goal === "average" ? averageSkillTip(plan,progress) : '') +
       (improves ? '<p>Je raakte in je laatste twee vaste metingen telkens minstens drie dubbels meer dan bij je nulmeting. Probeer de toepassing eens op '+html(advisorLevels[nextLevel])+'. Je kunt dit aanpassen via Bewerk traject. De vaste meting gaat door op hetzelfde niveau.</p>' : '');
   }
   function homeSchedule(progress) {
@@ -417,6 +466,8 @@ const PersonalTraining = (() => {
     return '<p>Beantwoord een paar vragen en krijg een voorstel uit de oefeningen van TDF Trainings Lab.</p>' +
       '<form class="panel personal-form" data-form="advisor">' +
       select("goal", "Wat wil je verbeteren?", Object.fromEntries(Object.entries(advisorGoals).map(([id, goal]) => [id, goal.label])), values.goal) +
+      '<fieldset class="personal-options" data-advisor-focus aria-label="Trainingsfocus"' + (values.goal === "average" ? '' : ' hidden disabled') + '>' +
+      select("focus", "Waar verlies je volgens jou de meeste punten of pijlen?", Object.fromEntries(Object.entries(TrainingSchedule.averageFocuses).map(([id, focus]) => [id, focus.label])), values.focus) + '</fieldset>' +
       select("level", "Welk niveau past bij jou?", {auto:"Automatisch", ...advisorLevels}, values.level) +
       '<div class="personal-fields">' + inputInt("frequency", "Trainingsdagen per week", values.frequency, 1, 7) +
       inputInt("weeks", "Aantal weken", values.weeks, 1, 26) +
@@ -428,7 +479,7 @@ const PersonalTraining = (() => {
       '<fieldset class="personal-options" data-advisor-measure' + (values.goal === "average" && values.minutes === 60 ? '' : ' hidden disabled') +
       '><legend>501-meting binnen je sessie</legend><label class="personal-choice"><input type="checkbox" name="measureInSession"' +
       (values.measureInSession ? ' checked' : '') + '> Plan drie 501-legs als hoofdblok</label>' +
-      '<p class="hint">De meting vervangt je laatste sessie van de week. Bij één sessie per week wissel je meting en training af.</p></fieldset>' +
+      '<p class="hint">De meting kan je laatste sessie van de week vervangen. Heb je die week maar één sessie met een vaste vaardigheidsmeting, dan blijft de 501-meting apart.</p></fieldset>' +
       '<button class="button primary" type="submit">Maak een voorstel</button></form>';
   }
 
@@ -636,6 +687,8 @@ const PersonalTraining = (() => {
       const average = form.elements.goal.value === "average";
       const group = form.querySelector("[data-advisor-average]");
       const measure = form.querySelector("[data-advisor-measure]");
+      const focus = form.querySelector("[data-advisor-focus]");
+      focus.hidden = focus.disabled = !average;
       group.hidden = group.disabled = !average;
       measure.hidden = measure.disabled = !average || form.elements.minutes.value !== "60";
     });
@@ -646,7 +699,7 @@ const PersonalTraining = (() => {
       const values = new FormData(form);
       try {
         if (form.dataset.form === "advisor" && page === "trajectadviseur") {
-          const settings = { goal: values.get("goal"), level: values.get("level"), weeks: Number(values.get("weeks")),
+          const settings = { goal: values.get("goal"), focus: values.get("focus"), level: values.get("level"), weeks: Number(values.get("weeks")),
             frequency: Number(values.get("frequency")), minutes: Number(values.get("minutes")),
             baseline: values.get("baseline") ?? "", target: values.get("target") ?? "", measureInSession: values.has("measureInSession"),
             start: values.get("start"), weekdays: values.getAll("weekday") };
