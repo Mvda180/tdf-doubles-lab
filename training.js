@@ -49,6 +49,11 @@ const Training = (() => {
       goal: "Je denkbeeldige eerste dart zit al in een verkeerd vak. Gooi de resterende score uit met maximaal twee echte darts. Elke checkout levert één punt op.",
       meta: "6 situaties",
     },
+    procheckout: {
+      title: "Pro Checkout", category: "Training", meta: "Vrij trainen · timer van 20 min",
+      description: "Begin op 40 en laat je volgende checkout afhangen van je vorige poging.",
+      goal: "Start op 40 en gooi telkens uit met maximaal drie darts. Bij een geslaagde checkout komt er 5 bij. Bij een gemiste checkout gaat er 1 af. Gebruik eventueel de timer van 20 minuten en kies zelf wanneer je opslaat.",
+    },
     sprint: {
       title: "Pro Checkout Sprint",
       category: "Training",
@@ -143,7 +148,7 @@ const Training = (() => {
   const twentyGoals = { start: { hits: 40, triples: 4 }, groei: { hits: 50, triples: 7 }, uitdaging: { hits: 60, triples: 10 } };
   const twentySegments = { S20: "Single 20", D20: "Dubbel 20", T20: "Triple 20", "0": "Mis" };
   const totalFor = (mode) => ({ test: 36, honderd20: 100, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10, groepering: 10, blokkade: 12, scorerace: 10, burenlek: 12, scoringsvloer: 12, scorecontract: 10, koudedoubles: 18 })[mode];
-  const isCheckout = (mode) => mode === "rescue" || mode === "sprint";
+  const isCheckout = (mode) => mode === "rescue" || mode === "sprint" || mode === "procheckout";
   const isScoring = mode => mode === "scoreblokken" || mode === "scorewissel" || mode === "scoreladder" || ["groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract", "honderd20"].includes(mode);
   const dartLimit = (mode) => mode === "rescue" ? 2 : 3;
   const boardNumbers = Array.from({ length: 20 }, (_, index) => index + 1);
@@ -204,6 +209,64 @@ const Training = (() => {
       hits += made;
     }
     return { count, hits, targets };
+  }
+
+  const proDuration = 20 * 60 * 1000;
+  function proRemaining(session, now = Date.now()) {
+    const { remaining = proDuration, deadline } = session.timer ?? {};
+    return Math.max(0, deadline == null ? remaining : deadline - now);
+  }
+
+  function changeProTimer(session, action, now = Date.now()) {
+    if (session.mode !== "procheckout" || session.finished) return session;
+    const remaining = proRemaining(session, now);
+    if (action === "reset" && session.timer) return { ...session, timer: null };
+    if (action === "pause" && session.timer?.deadline != null) return { ...session, timer: { remaining } };
+    if (action === "start" && remaining > 0 && session.timer?.deadline == null) {
+      return { ...session, timer: { deadline: now + remaining } };
+    }
+    return session;
+  }
+
+  function finishProCheckout(session) {
+    if (session.mode !== "procheckout" || session.finished || !session.attempts.length) return session;
+    return { ...session, finished: true, pending: [] };
+  }
+
+  const preferredDoubles = [20, 16, 18, 14, 12, 10, 8, 6, 4, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1];
+  const checkoutEnds = [...preferredDoubles.map(n => "D" + n), "Bull"];
+  const reverseNumbers = [...boardNumbers].reverse();
+  const trebleSetups = reverseNumbers.map(n => "T" + n);
+  const checkoutSetups = [...trebleSetups, "Bull", "25", ...reverseNumbers.map(n => "S" + n), ...reverseNumbers.map(n => "D" + n)];
+  const routeCache = new Map();
+
+  function proRoute(score) {
+    if (score < 2 || score > 170) return [];
+    if (routeCache.has(score)) return routeCache.get(score);
+    let route = [];
+    const direct = checkoutEnds.find(finish => dartScores[finish] === score);
+    if (direct) route = [direct];
+    if (!route.length) {
+      for (const finish of checkoutEnds) {
+        const setup = checkoutSetups.find(dart => dartScores[dart] === score - dartScores[finish]);
+        if (setup) { route = [setup, finish]; break; }
+      }
+    }
+    if (!route.length) {
+      for (const setups of [trebleSetups, checkoutSetups]) {
+        for (const finish of checkoutEnds) {
+          const needed = score - dartScores[finish];
+          for (const first of setups) {
+            const second = setups.find(dart => dartScores[dart] === needed - dartScores[first]);
+            if (second) { route = [first, second, finish]; break; }
+          }
+          if (route.length) break;
+        }
+        if (route.length) break;
+      }
+    }
+    routeCache.set(score, route);
+    return route;
   }
 
   const pointsFor = darts => darts.reduce((points, dart) => points + (dart === "Kleine S20" ? 20 : dartScores[dart]), 0);
@@ -322,6 +385,15 @@ const Training = (() => {
       const target = remaining.includes(session.selection) ? session.selection : remaining[0];
       return { ...info, targets, remaining, canChoose, target, done: info.done || remaining.length === 0 };
     }
+    if (mode === "procheckout") {
+      const score = 40 + hits * 5 - (count - hits);
+      const pending = session.pending ?? [];
+      const visit = evaluateVisit(score, pending, 3);
+      const route = proRoute(visit.remaining);
+      return { ...info, target: score, score, pending, limit: 3, visit, route, finish: route.join(" → "),
+        highest: attempts.reduce((best, attempt) => attempt.hit ? Math.max(best, attempt.target) : best, 0),
+        done: Boolean(session.finished) };
+    }
     const scores = levels[level][mode];
     const target = scores[count % scores.length];
     const limit = dartLimit(mode);
@@ -338,6 +410,8 @@ const Training = (() => {
     if (isScoring(session.mode)) return session;
     const info = inspect(session);
     if (info.done || info.pending?.length) return session;
+    if (session.mode === "procheckout" && (!proRemaining(session) ||
+      (hit && (!info.route.length || (dartsUsed !== undefined && dartsUsed < info.route.length))))) return session;
     const attempt = { hit, target: info.target };
     if (dartsUsed !== undefined) {
       if (!isCheckout(session.mode) || !hit || !Number.isInteger(dartsUsed) ||
@@ -382,7 +456,8 @@ const Training = (() => {
     if (isVisitScore(session.mode)) return session;
     if ((!isCheckout(session.mode) && !isScoring(session.mode)) || !(Object.hasOwn(dartScores, dart) || (session.mode === "groepering" && dart === "Kleine S20"))) return session;
     const info = inspect(session);
-    if (info.done) return session;
+    if (info.done || (session.mode === "procheckout" &&
+      (!proRemaining(session) || info.target < 2 || info.target > 170))) return session;
     const darts = [...info.pending, dart];
     if (isScoring(session.mode)) {
       if (darts.length < info.limit) return { ...session, pending: darts };
@@ -436,6 +511,7 @@ const Training = (() => {
 
   function undo(session) {
     if (session.mode === x01.mode) return { ...session, attempts:session.attempts.slice(0,-1) };
+    if (session.mode === "procheckout" && session.finished) return session;
     if (session.pending?.length) return { ...session, pending: session.pending.slice(0, -1) };
     const last = session.attempts.at(-1);
     if (!last) return session;
@@ -494,6 +570,7 @@ const Training = (() => {
     const attempts = session.attempts.filter((attempt) => attempt.hit && Number.isInteger(attempt.dartsUsed));
     const checkoutDarts = attempts.reduce((sum, attempt) => sum + attempt.dartsUsed, 0);
     const finishing = { ...record, checkoutDarts, measuredCheckouts: attempts.length };
+    if (session.mode === "procheckout") return { ...finishing, score: info.score, visits: info.count, highest: info.highest };
     return session.mode === "sprint" ? { ...finishing, score: info.score } : finishing;
   }
 
@@ -521,7 +598,7 @@ const Training = (() => {
     let measuredCheckouts = 0;
     let checkoutDarts = 0;
     for (const record of records) {
-      attempts += record.darts ?? totalFor(record.mode);
+      attempts += record.mode === "procheckout" ? record.visits : (record.darts ?? totalFor(record.mode));
       hits += record.hits;
       measuredCheckouts += record.measuredCheckouts ?? 0;
       checkoutDarts += record.checkoutDarts ?? 0;
@@ -537,7 +614,7 @@ const Training = (() => {
   }
 
   return { doubles, levels, modes, twentyGoals, twentySegments, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterVisitScore, isVisitScore, isLegalVisitScore, scoringLevels, adjacent,
-    recommend, start, inspect, mark, markVisit, scoreDart, toggleEntry, select, undo, result, readProgress, saveSession, summarize };
+    proRemaining, changeProTimer, finishProCheckout, recommend, start, inspect, mark, markVisit, scoreDart, toggleEntry, select, undo, result, readProgress, saveSession, summarize };
 })();
 
 if (typeof module !== "undefined") module.exports = Training;

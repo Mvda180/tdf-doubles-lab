@@ -53,7 +53,7 @@ const dataNotice = document.querySelector("#data-notice");
 const dateFormat = new Intl.DateTimeFormat("nl-BE", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
-const doublesModes = ["bingo", "rescue", "sprint", "wissel", "leg", "koudedoubles"];
+const doublesModes = ["procheckout", "bingo", "rescue", "sprint", "wissel", "leg", "koudedoubles"];
 const scoringModes = ["honderd20", "groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract"];
 const previousScoringModes = ["scoreblokken", "scorewissel", "scoreladder"];
 const percentFormat = new Intl.NumberFormat("nl-BE", { style: "percent", maximumFractionDigits: 1 });
@@ -192,6 +192,7 @@ function scoreText(record) {
     case "scorewissel":
     case "scoreblokken": return `${decimalFormat.format(record.score / record.visits)} gem. per beurt`;
     case "scoreladder": return `${record.hits}/${record.visits} doelen · ${record.highestGoal ? `trede ${record.highestGoal}` : "geen trede gehaald"}`;
+    case "procheckout": return `${record.score} punten · ${record.hits}/${record.visits} checkouts`;
     case "sprint": return `${record.score} punten · ${record.hits}/10 checkouts`;
   }
 }
@@ -206,7 +207,7 @@ function activityCards(keys) {
     return `<article class="training-card">
       <span class="card-icon ${mode}" aria-hidden="true"><i></i></span>
       <h3>${game.title}</h3><p>${game.description}</p><p class="meta">${game.category} · ${game.meta}</p>
-      <a class="button" href="${trainingLink(mode)}">${sessionInProgress(mode) ? "Speel verder" : "Kies niveau"}<span class="visually-hidden"> voor ${game.title}</span></a>
+      <a class="button" href="${trainingLink(mode)}">${sessionInProgress(mode) ? "Speel verder" : mode === "procheckout" ? "Open training" : "Kies niveau"}<span class="visually-hidden"> voor ${game.title}</span></a>
     </article>`;
   }).join("");
 }
@@ -374,6 +375,7 @@ function scoreDetails(records, mode, label) {
   const hasTargets = Object.keys(targets).length > 0;
   return `<div class="score-details">
     <p><strong>${hits}/${attempts} · ${rate(hits, attempts)}</strong> ${checkout ? "checkouts gelukt" : "darts raak"}</p>
+    ${mode === "procheckout" ? `<p>Hoogste checkout <strong>${Math.max(...records.map(record => record.highest)) || "—"}</strong></p>` : ""}
     ${measuredCheckouts ? `<p>Gemiddeld <strong>${decimalFormat.format(checkoutDarts / measuredCheckouts)} darts</strong> per geslaagde checkout (${measuredCheckouts} van ${hits} met gekend aantal).</p>` : ""}
     ${hasTargets ? `<div class="stats-table"><table aria-label="${label}"><thead><tr><th scope="col">${checkout ? "Startscore" : "Double"}</th><th scope="col">Raak / pogingen</th><th scope="col">Percentage</th></tr></thead>
       <tbody>${Object.entries(targets).map(([target, count]) => `<tr><th scope="row">${checkout ? "" : "D"}${target}</th><td>${count.hits}/${count.attempts}</td><td>${rate(count.hits, count.attempts)}</td></tr>`).join("")}</tbody>
@@ -629,6 +631,11 @@ async function start501(count,measurement) {
 
 function renderSetup(mode) {
   if (mode === Solo501.mode) { render501Setup(); return; }
+  if (mode === "procheckout") {
+    play.innerHTML = intro(mode) + `<section class="panel"><p>${modes[mode].goal}</p>
+      <button class="button primary" type="button" data-begin="procheckout">Start training</button></section>`;
+    return;
+  }
   const suggested = isScoring(mode) || TargetDrills.category(mode) ? "start" : (lastTest()?.recommendation ?? "start");
   const resume = sessionInProgress(mode);
   const slot = plannedExercise(mode);
@@ -711,13 +718,16 @@ function lastEntry(session) {
 function checkoutButtons(session, info) {
   const detailed = session.detailed;
   const routeHint = session.mode === "rescue" ? info.scenario[2] : info.finish;
-  const routeHelp = info.pending.length ? "" : `<details class="route-hint"><summary>Toon een route</summary><p>${routeHint}</p></details>`;
+  const pro = session.mode === "procheckout";
+  const displayedRoute = routeHint || "Geen checkout mogelijk in maximaal drie darts.";
+  const routeHelp = (info.pending.length || (pro && (info.target < 2 || info.target > 170))) ? "" :
+    `<details class="route-hint"><summary>Toon een route</summary><p>${displayedRoute}</p></details>`;
   const toggle = `<button class="quiet" data-entry-toggle ${info.pending.length ? "disabled" : ""}>${detailed ? "Snelle invoer" : "Per dart invoeren"}</button>`;
   if (!detailed) {
     return routeHelp + `<div class="score-buttons checkout-buttons" aria-label="Aantal darts voor de checkout">
       ${Array.from({ length: info.limit }, (_, index) => {
         const number = index + 1;
-        const disabled = number === 1 && !Training.oneDartFinish(info.target);
+        const disabled = pro ? !info.route.length || number < info.route.length : number === 1 && !Training.oneDartFinish(info.target);
         return `<button class="button primary" data-checkout="${number}" aria-keyshortcuts="${number}" ${disabled ? "disabled" : ""}>In ${number} dart${number === 1 ? "" : "s"}</button>`;
       }).join("")}
       <button class="button" data-mark="miss" aria-keyshortcuts="M">Niet uit</button>
@@ -768,11 +778,52 @@ function targetDrillControls(mode, info) {
   return progress + pattern + `<p class="target">${TargetDrills.display(info.target)}</p>` + picker;
 }
 
+let proTimerInterval;
+
+function updateProTimer(session) {
+  const box = play.querySelector("#pro-timer");
+  if (!box) return;
+  const seconds = Math.ceil(Training.proRemaining(session) / 1000);
+  const expired = seconds === 0;
+  box.querySelector("[data-pro-clock]").textContent =
+    String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
+  if (expired) {
+    clearInterval(proTimerInterval);
+    box.querySelector("[data-pro-time-status]").textContent = "De 20 minuten zijn voorbij.";
+    box.querySelector('button[data-pro-timer]:not([data-pro-timer="reset"])')?.remove();
+    play.querySelector("#pro-entry").disabled = true;
+  }
+}
+
+function proCheckoutControls(session, info) {
+  const controls = info.target >= 2 && info.target <= 170 ? checkoutButtons(session, info) :
+    `<p>${info.target > 170 ? "Boven 170 is er geen checkout in drie darts. Registreer een gemiste poging om de score te verlagen." :
+      "Deze score is niet uit te gooien. Rond af of begin opnieuw bij 40."}</p>` +
+    (info.target > 170 ? '<button class="button" type="button" data-mark="miss">Niet uit</button>' : '');
+  const running = session.timer?.deadline != null;
+  return `<p class="hint">Checkoutscore ${info.score} · ${info.count} pogingen</p><p class="target">${info.visit.remaining}</p>
+    <p>Gooi uit met maximaal drie darts. Gelukt: +5. Gemist: −1.</p>
+    <div id="pro-timer" class="button-row">
+      <strong role="timer" aria-label="Resterende trainingstijd" data-pro-clock></strong>
+      <span role="status" data-pro-time-status></span>
+      <button class="button" type="button" data-pro-timer="${running ? "pause" : "start"}">${running ? "Pauzeer timer" : session.timer ? "Hervat timer" : "Start timer"}</button>
+      ${session.timer ? '<button class="quiet" type="button" data-pro-timer="reset">Reset timer</button>' : ""}
+    </div>
+    <fieldset id="pro-entry" class="personal-options" aria-label="Checkout registreren">${controls}</fieldset>
+    <div class="x01-stats">
+      ${stat("Geslaagd", info.hits)}${stat("Gemist", info.count - info.hits)}
+      ${stat("Checkoutpercentage", rate(info.hits, info.count))}${stat("Hoogste checkout", info.highest || "—")}
+    </div>
+    <button class="button primary" type="button" data-pro-finish ${info.count ? "" : "disabled"}>Training afronden en opslaan</button>
+    ${info.count || info.pending.length ? '<button class="quiet" type="button" data-restart="procheckout">Opnieuw bij 40</button>' : ""}`;
+}
+
 function renderSession(session) {
+  clearInterval(proTimerInterval);
   if (session.mode === Solo501.mode && !Solo501.inspect(session).done) { render501Session(session); return; }
   const info = Training.inspect(session);
   const { mode, level } = session;
-  const subtitle = level ? `Niveau ${levels[level].label}` : "36 darts op zes doubles";
+  const subtitle = mode === "procheckout" ? "Adaptieve checkouttraining" : level ? `Niveau ${levels[level].label}` : "36 darts op zes doubles";
   if (info.done) {
     renderResult(data.records.find((record) => record.id === session.id));
     return;
@@ -881,6 +932,9 @@ function renderSession(session) {
         <p>Je stond op ${info.scenario[0]} en raakte S${info.scenario[1]}. Werk de rest af met twee darts.</p>` +
         checkoutButtons(session, info);
       break;
+    case "procheckout":
+      controls = proCheckoutControls(session, info);
+      break;
     case "sprint": {
       const needed = Math.max(0, 4 - info.hits);
       const remaining = info.max - info.count;
@@ -898,6 +952,12 @@ function renderSession(session) {
     <div class="session-tools"><button class="quiet" data-undo aria-keyshortcuts="U" ${!info.count && !info.pending?.length ? "disabled" : ""}>Laatste invoer herstellen</button>
     <a class="quiet" href="${backFromExercise(mode, session.scheduleLink)}">Pauzeer</a>
     <button class="quiet" type="button" data-discard>Sessie afbreken</button></div></section>`;
+  if (mode === "procheckout") {
+    updateProTimer(session);
+    if (session.timer?.deadline && Training.proRemaining(session)) {
+      proTimerInterval = setInterval(() => updateProTimer(session), 250);
+    }
+  }
 }
 
 function twentyGoalResult(record) {
@@ -966,6 +1026,9 @@ function renderResult(record) {
     case "rescue":
       detail = `<p>${record.hits} van de 6 finishes gered binnen twee darts.</p>`;
       break;
+    case "procheckout":
+      detail = `<p>${record.hits} geslaagd · ${record.visits - record.hits} gemist · hoogste checkout <strong>${record.highest || "—"}</strong>.</p>`;
+      break;
     case "sprint": {
       const times = data.records.filter((item) => item.mode === "sprint" && item.level === record.level && item.score >= 54).length;
       const levelUp = record.score >= 54 && times >= 2 && record.level !== "uitdaging";
@@ -984,11 +1047,12 @@ function renderResult(record) {
       <a class="button" href="#voortgang">Bekijk mijn voortgang</a>
     </div>
     <div class="session-tools"><button class="quiet" data-replay="${record.mode}">Speel opnieuw</button>
-    <button class="quiet" data-undo aria-keyshortcuts="U">Laatste invoer herstellen</button></div>
+    ${record.mode === "procheckout" ? "" : '<button class="quiet" data-undo aria-keyshortcuts="U">Laatste invoer herstellen</button>'}</div>
   </section>`;
 }
 
 function route({ setup = false, focus = true } = {}) {
+  clearInterval(proTimerInterval);
   appMenu.open = false;
   turn501 = null;
   const hash = location.hash.slice(1);
@@ -1215,6 +1279,14 @@ document.addEventListener("click", (event) => {
   if (replay) return openMode(replay, true);
   if (!session) return;
   if (button.hasAttribute("data-discard")) return discardSession(session);
+  if (session.mode === "procheckout") {
+    if (button.hasAttribute("data-pro-finish")) {
+      return updateSession(Training.finishProCheckout(session), "#play-title", "Training opgeslagen.");
+    }
+    if (button.dataset.proTimer) {
+      return updateSession(Training.changeProTimer(session, button.dataset.proTimer), "#pro-timer button", "Timer aangepast.");
+    }
+  }
   if (mark) return updateSession(Training.mark(session, mark === "hit"), `[data-mark="${mark}"]`, mark === "hit" ? "Gelukt." : "Gemist.");
   if (checkout) return updateSession(Training.mark(session, true, Number(checkout)), `[data-checkout="${checkout}"]`, "Uitgegooid.");
   if (visit !== undefined) return updateSession(Training.markVisit(session, Number(visit)), `[data-visit="${visit}"]`, "Beurt geregistreerd.");
