@@ -49,6 +49,11 @@ const Training = (() => {
       goal: "Je denkbeeldige eerste dart zit al in een verkeerd vak. Gooi de resterende score uit met maximaal twee echte darts. Elke checkout levert één punt op.",
       meta: "6 situaties",
     },
+    revanche: {
+      title: "TDF 27 · De revanche", category: "Spel", meta: "63 darts + revanches",
+      description: "Van D1 tot de bull met 27 punten. Bewaar je je revanche voor de dure doubles?",
+      goal: "Gooi drie darts per dubbel van D1 tot D20 en daarna op de rode bull (50). Start met 27 punten. Elke treffer levert de waarde van de dubbel op. Alles mis? Die waarde gaat er één keer af. Zet een revanche in en gooi drie extra darts. Eén of meer treffers herstellen de aftrek alleen in je TDF-score. Bij nul of lager speel je gewoon door.",
+    },
     procheckout: {
       title: "Pro Checkout", category: "Training", meta: "Vrij trainen · timer van 20 min",
       description: "Begin op 40 en laat je volgende checkout afhangen van je vorige poging.",
@@ -147,7 +152,7 @@ const Training = (() => {
   const recommend = (hits) => hits >= 12 ? "uitdaging" : hits >= 6 ? "groei" : "start";
   const twentyGoals = { start: { hits: 40, triples: 4 }, groei: { hits: 50, triples: 7 }, uitdaging: { hits: 60, triples: 10 } };
   const twentySegments = { S20: "Single 20", D20: "Dubbel 20", T20: "Triple 20", "0": "Mis" };
-  const totalFor = (mode) => ({ test: 36, honderd20: 100, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10, groepering: 10, blokkade: 12, scorerace: 10, burenlek: 12, scoringsvloer: 12, scorecontract: 10, koudedoubles: 18 })[mode];
+  const totalFor = (mode) => ({ revanche: 63, test: 36, honderd20: 100, bingo: 18, rescue: 6, sprint: 10, wissel: 36, leg: 10, scoreblokken: 12, scorewissel: 12, scoreladder: 10, groepering: 10, blokkade: 12, scorerace: 10, burenlek: 12, scoringsvloer: 12, scorecontract: 10, koudedoubles: 18 })[mode];
   const isCheckout = (mode) => mode === "rescue" || mode === "sprint" || mode === "procheckout";
   const isScoring = mode => mode === "scoreblokken" || mode === "scorewissel" || mode === "scoreladder" || ["groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract", "honderd20"].includes(mode);
   const dartLimit = (mode) => mode === "rescue" ? 2 : 3;
@@ -355,7 +360,47 @@ const Training = (() => {
     return { count, max, pending, limit: 3, score, visitPoints, target, step, segment, done: count >= max };
   }
 
+  const tokens = { start: 3, groei: 2, uitdaging: 1 };
+
+  // Replay decisions as well as throws so undo and resume work even on the final bull.
+  function inspect27(session) {
+    let count = 0, hits = 0, regular = 27, recovered = 0, firstBust = null;
+    let left = tokens[session.level], phase = "normal", bonusHits = 0, bonusDarts = 0;
+    const targetStats = {};
+    for (const a of session.attempts) {
+      if (a.action === "retry") {
+        left--;
+        phase = "bonus";
+      } else if (a.action === "skip") {
+        phase = "normal";
+      } else if (phase === "bonus") {
+        bonusDarts += 3;
+        bonusHits += a.hits;
+        if (a.hits) recovered += a.target * 2;
+        phase = "normal";
+      } else {
+        count += 3;
+        hits += a.hits;
+        targetStats[a.target] = { hits: a.hits, attempts: 3 };
+        regular += (a.hits || -1) * a.target * 2;
+        if (regular <= 0) firstBust ??= a.target;
+        if (!a.hits && left) phase = "choice";
+      }
+    }
+    const index = count / 3 + (phase === "normal" ? 1 : 0);
+    return { count, max: 63, hits, regular, recovered, score: regular + recovered, firstBust,
+      left, phase, bonusHits, bonusDarts, targetStats, target: index === 21 ? 25 : index,
+      done: count === 63 && phase === "normal" };
+  }
+
+  function choose27(session, action) {
+    if (session.mode !== "revanche" || !["retry", "skip"].includes(action)) return session;
+    const info = inspect27(session);
+    return info.phase === "choice" ? append(session, { action, target: info.target }) : session;
+  }
+
   function inspect(session) {
+    if (session.mode === "revanche") return inspect27(session);
     if (session.mode === x01.mode) return x01.inspect(session);
     if (drills.category(session.mode)) return drills.inspect(session, dartScores);
     if (isScoring(session.mode)) return inspectScoring(session);
@@ -424,6 +469,10 @@ const Training = (() => {
   function markVisit(session, hits) {
     const { count, done, target } = inspect(session);
     if (done || !Number.isInteger(hits)) return session;
+    if (session.mode === "revanche") {
+      const { phase } = inspect27(session);
+      return phase === "choice" || hits < 0 || hits > 3 ? session : append(session, { target, hits, phase });
+    }
     if (session.mode === "test" && count % 3 === 0 && hits >= 0 && hits <= 3) {
       return append(session, { target, shots: 3, hits });
     }
@@ -523,6 +572,11 @@ const Training = (() => {
     if (session.mode === x01.mode) return x01.result(session, date);
     const info = inspect(session);
     if (!info.done) return null;
+    if (session.mode === "revanche") {
+      const { hits, regular, score, firstBust, recovered, bonusHits, bonusDarts, targetStats } = info;
+      return { id: session.id, mode: session.mode, level: session.level, date, darts: info.count,
+        hits, regular, score, firstBust, recovered, bonusHits, bonusDarts, targetStats };
+    }
     if (drills.category(session.mode)) return drills.result(session, info, date);
     if (session.mode === "honderd20") {
       return { id: session.id, mode: session.mode, level: session.level, date, darts: info.count,
@@ -613,7 +667,7 @@ const Training = (() => {
     return { attempts, hits, targets, measuredCheckouts, checkoutDarts };
   }
 
-  return { doubles, levels, modes, twentyGoals, twentySegments, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterVisitScore, isVisitScore, isLegalVisitScore, scoringLevels, adjacent,
+  return { tokens, choose27, doubles, levels, modes, twentyGoals, twentySegments, boardNumbers, doubleLabel, legBudgets, isMode, isLevel, isCheckout, isScoring, oneDartFinish, enterVisitScore, isVisitScore, isLegalVisitScore, scoringLevels, adjacent,
     proRemaining, changeProTimer, finishProCheckout, recommend, start, inspect, mark, markVisit, scoreDart, toggleEntry, select, undo, result, readProgress, saveSession, summarize };
 })();
 

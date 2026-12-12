@@ -53,7 +53,7 @@ const dataNotice = document.querySelector("#data-notice");
 const dateFormat = new Intl.DateTimeFormat("nl-BE", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
 });
-const doublesModes = ["procheckout", "bingo", "rescue", "sprint", "wissel", "leg", "koudedoubles"];
+const doublesModes = ["revanche", "procheckout", "bingo", "rescue", "sprint", "wissel", "leg", "koudedoubles"];
 const scoringModes = ["honderd20", "groepering", "blokkade", "scorerace", "burenlek", "scoringsvloer", "scorecontract"];
 const previousScoringModes = ["scoreblokken", "scorewissel", "scoreladder"];
 const percentFormat = new Intl.NumberFormat("nl-BE", { style: "percent", maximumFractionDigits: 1 });
@@ -192,6 +192,7 @@ function scoreText(record) {
     case "scorewissel":
     case "scoreblokken": return `${decimalFormat.format(record.score / record.visits)} gem. per beurt`;
     case "scoreladder": return `${record.hits}/${record.visits} doelen · ${record.highestGoal ? `trede ${record.highestGoal}` : "geen trede gehaald"}`;
+    case "revanche": return `${record.score} TDF-punten · ${record.regular} zonder revanche`;
     case "procheckout": return `${record.score} punten · ${record.hits}/${record.visits} checkouts`;
     case "sprint": return `${record.score} punten · ${record.hits}/10 checkouts`;
   }
@@ -378,7 +379,7 @@ function scoreDetails(records, mode, label) {
     ${mode === "procheckout" ? `<p>Hoogste checkout <strong>${Math.max(...records.map(record => record.highest)) || "—"}</strong></p>` : ""}
     ${measuredCheckouts ? `<p>Gemiddeld <strong>${decimalFormat.format(checkoutDarts / measuredCheckouts)} darts</strong> per geslaagde checkout (${measuredCheckouts} van ${hits} met gekend aantal).</p>` : ""}
     ${hasTargets ? `<div class="stats-table"><table aria-label="${label}"><thead><tr><th scope="col">${checkout ? "Startscore" : "Double"}</th><th scope="col">Raak / pogingen</th><th scope="col">Percentage</th></tr></thead>
-      <tbody>${Object.entries(targets).map(([target, count]) => `<tr><th scope="row">${checkout ? "" : "D"}${target}</th><td>${count.hits}/${count.attempts}</td><td>${rate(count.hits, count.attempts)}</td></tr>`).join("")}</tbody>
+      <tbody>${Object.entries(targets).map(([target, count]) => `<tr><th scope="row">${checkout ? target : doubleLabel(Number(target))}</th><td>${count.hits}/${count.attempts}</td><td>${rate(count.hits, count.attempts)}</td></tr>`).join("")}</tbody>
     </table></div>` : ""}
     ${!hasTargets || Object.values(targets).reduce((sum, row) => sum + row.attempts, 0) < attempts
       ? '<p class="hint">Oudere sessies zonder details tellen mee in het totaal.</p>' : ""}
@@ -449,6 +450,7 @@ function intro(mode, subtitle, scheduleLink) {
 }
 
 function levelSummary(mode, id, level) {
+  if (mode === "revanche") return Training.tokens[id] + (Training.tokens[id] === 1 ? " revanche" : " revanches");
   if (TargetDrills.category(mode)) return TargetDrills.levelText(mode, id);
   if (mode === "honderd20") {
     const { hits, triples } = Training.twentyGoals[id];
@@ -693,6 +695,12 @@ function currentDarts(darts, limit) {
 function lastEntry(session) {
   const last = session.attempts.at(-1);
   if (!last) return "";
+  if (session.mode === "revanche") {
+    const label = doubleLabel(last.target);
+    if (last.action) return label + (last.action === "retry" ? " · Revanche ingezet" : " · Revanche bewaard");
+    const delta = last.phase === "bonus" ? Number(last.hits > 0) : last.hits || -1;
+    return `${last.phase === "bonus" ? "Revanche " : ""}${label} · ${last.hits}/3 raak · ${delta > 0 ? "+" : ""}${delta * 2 * last.target} punten`;
+  }
   if (session.mode === "honderd20") return `Laatste pijl: ${Training.twentySegments[last.dart]}`;
   if (TargetDrills.finishes.has(session.mode)) {
     const outcome = { finish: last.points + " spelpunten", bust: "ongeldige checkout", "wrong-route": "verplichte finish niet meer mogelijk", miss: "niet uitgegooid" };
@@ -818,6 +826,28 @@ function proCheckoutControls(session, info) {
     ${info.count || info.pending.length ? '<button class="quiet" type="button" data-restart="procheckout">Opnieuw bij 40</button>' : ""}`;
 }
 
+function controls27(info) {
+  const value = info.target * 2;
+  const bonus = info.phase === "bonus";
+  const label = doubleLabel(info.target);
+  return meter(`${info.count}/63 darts · ${info.hits} raak`, `Revanches over · ${info.left}`, info.count, 63) +
+    `<p class="target">${label}</p>
+    <p><strong>${info.score} TDF-punten</strong> · ${info.regular} zonder revanche</p>` +
+    (info.phase === "choice" ? `<p>Alles mis. Je verliest ${value} punten. Met één treffer in drie extra darts win je die terug.</p>
+      <div class="button-row"><button class="button primary" data-choice27="retry">Speel revanche</button>
+      <button class="button" data-choice27="skip">${info.count === 63 ? "Spel afronden" : "Verder naar " + doubleLabel(info.target === 20 ? 25 : info.target + 1)}</button></div>` :
+    `<p class="hint">${bonus ? "Revanche · Eén of meer raak levert " + value + " punten terug op." : "+" + value + " per treffer · −" + value + " bij alles mis"}</p>
+      <p>Hoeveel van je drie darts raakten ${label}?</p>
+      <div class="score-buttons checkout-buttons" role="group" aria-label="Treffers op ${label}">${[0,1,2,3].map(n =>
+        `<button class="button" data-visit="${n}" aria-keyshortcuts="${n}">${n} raak</button>`).join("")}</div>`);
+}
+
+function summary27(record) {
+  return `<p>Regulier <strong>${record.hits}/63 raak</strong> · ${rate(record.hits, 63)}</p>
+    <p>${record.firstBust ? "Voor het eerst onder nul zonder revanche bij " + doubleLabel(record.firstBust) : "De hele ronde boven nul gebleven!"}</p>
+    <p>Revanches · ${record.bonusDarts / 3} ingezet · ${record.recovered} punten terug${record.bonusDarts ? " · " + record.bonusHits + "/" + record.bonusDarts + " extra darts raak" : ""}</p>`;
+}
+
 function renderSession(session) {
   clearInterval(proTimerInterval);
   if (session.mode === Solo501.mode && !Solo501.inspect(session).done) { render501Session(session); return; }
@@ -831,6 +861,7 @@ function renderSession(session) {
   let controls;
   if (TargetDrills.category(mode)) controls = targetDrillControls(mode, info);
   else switch (mode) {
+    case "revanche": controls = controls27(info); break;
     case "honderd20":
       controls = meter(`Pijl ${info.count + 1} van ${info.max}`, `${info.hits} op 20 · ${info.segments.T20} triples`, info.count, info.max) +
         `<p>${levelSummary(mode, level, levels[level])}.</p>` + twentyBreakdown(info.segments) +
@@ -1026,6 +1057,7 @@ function renderResult(record) {
     case "rescue":
       detail = `<p>${record.hits} van de 6 finishes gered binnen twee darts.</p>`;
       break;
+    case "revanche": detail = summary27(record); break;
     case "procheckout":
       detail = `<p>${record.hits} geslaagd · ${record.visits - record.hits} gemist · hoogste checkout <strong>${record.highest || "—"}</strong>.</p>`;
       break;
@@ -1168,12 +1200,22 @@ async function updateSession(next, control, message) {
   renderSession(next);
   const info = Training.inspect(next);
   const record = info.done ? data.records.find(record => record.id === next.id) : null;
+  if (record?.mode === "revanche") {
+    play.insertAdjacentHTML("beforeend", `<dialog class="x01-dialog" aria-labelledby="result27">
+      <h2 id="result27">TDF 27 voltooid</h2><p class="x01-dialog-score">${scoreText(record)}</p>
+      ${summary27(record)}<form method="dialog"><button class="button primary" autofocus>Bekijk de doubles</button></form></dialog>`);
+    const dialog = play.querySelector("#result27").parentElement;
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.showModal();
+    return true;
+  }
   if (record?.mode === "honderd20") {
     showTwentyResult(record);
     return true;
   }
   announcements.textContent = info.done
     ? `Sessie afgerond. ${scoreText(record)}.`
+    : next.mode === "revanche" && info.phase === "choice" ? "Alles mis. Wil je revanche?"
     : next.mode === "scorerace" ? `${message} Stand ${info.score} tegen ${info.rival}.`
       : next.mode === Solo501.mode ? `${message} ${info.remaining} over.`
       : next.mode === "honderd20" || Training.isVisitScore(next.mode) ? message
@@ -1289,6 +1331,7 @@ document.addEventListener("click", (event) => {
   }
   if (mark) return updateSession(Training.mark(session, mark === "hit"), `[data-mark="${mark}"]`, mark === "hit" ? "Gelukt." : "Gemist.");
   if (checkout) return updateSession(Training.mark(session, true, Number(checkout)), `[data-checkout="${checkout}"]`, "Uitgegooid.");
+  if (button.dataset.choice27) return updateSession(Training.choose27(session, button.dataset.choice27), "[data-visit]", "Keuze bewaard.");
   if (visit !== undefined) return updateSession(Training.markVisit(session, Number(visit)), `[data-visit="${visit}"]`, "Beurt geregistreerd.");
   if (dart !== undefined) {
     const next = Training.scoreDart(session, dart);
@@ -1307,7 +1350,7 @@ document.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (play.hidden || appMenu.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+  if (play.querySelector("#result27") || play.hidden || appMenu.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
       event.target.closest("input, select, textarea, [contenteditable]")) return;
   const key = event.key.toLowerCase();
   const shortcuts = { r: '[data-mark="hit"]', m: '[data-mark="miss"]', u: "[data-undo]" };
